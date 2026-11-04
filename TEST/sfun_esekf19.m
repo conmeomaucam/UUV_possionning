@@ -256,50 +256,28 @@ else
     cfg(21)  = 0;   % Cho phép hiệu chuẩn trực tuyến khi nổi
 end
 
-if align_phase == 1
-    % --- Pha 1: Căn chỉnh thô độ nghiêng (Leveling) bằng gia tốc kế ---
-    accel_sum   = accel_sum + accel_meas;
-    level_count = level_count + 1;
-    if level_count >= N_level
-        f_avg  = accel_sum / level_count;
-        roll0  = atan2(-f_avg(2), -f_avg(3));
-        pitch0 = atan2(f_avg(1), sqrt(f_avg(2)^2 + f_avg(3)^2));
-        align_phase = 2;
+if align_phase < 3
+    % Gọi module căn chỉnh ban đầu tách riêng từ thư mục algo
+    align_in = [align_phase; level_count; head_count; roll0; pitch0; psi0; head_sin; head_cos; accel_sum];
+    [align_out, is_done, state_init, P_init, Q_init] = esekf19_align( ...
+        align_in, imu_meas, mag_meas, gnss_meas, depth_meas, flags, cfg, noise_cfg);
+
+    align_phase = align_out(1);
+    level_count = align_out(2);
+    head_count  = align_out(3);
+    roll0       = align_out(4);
+    pitch0      = align_out(5);
+    psi0        = align_out(6);
+    head_sin    = align_out(7);
+    head_cos    = align_out(8);
+    accel_sum   = align_out(9:11);
+
+    if is_done
+        state_est = state_init;
+        P_est     = P_init;
+        Q         = Q_init;
+        t_align   = block.CurrentTime;
     end
-
-elseif align_phase == 2
-    % --- Pha 2: Căn chỉnh thô góc hướng (Heading Alignment) từ Từ kế/GNSS ---
-    if flags(4) ~= 0
-        % Bù nghiêng cho từ kế bằng roll0, pitch0
-        cr0 = cos(roll0); sr0 = sin(roll0);
-        cp0 = cos(pitch0); sp0 = sin(pitch0);
-        Rx0 = [1, 0, 0; 0, cr0, -sr0; 0, sr0, cr0];
-        Ry0 = [cp0, 0, sp0; 0, 1, 0; -sp0, 0, cp0];
-        m_level = Ry0 * Rx0 * mag_meas;
-        dec = cfg(22);
-        psi_sample = atan2(-m_level(2), m_level(1)) + dec;
-
-        head_sin = head_sin + sin(psi_sample);
-        head_cos = head_cos + cos(psi_sample);
-        head_count = head_count + 1;
-
-        if head_count >= N_head
-            psi0 = atan2(head_sin, head_cos);
-
-            % Khởi tạo bộ lọc ES-EKF 19 trạng thái
-            [state_est, P_est, Q] = esekf19_init([roll0; pitch0; psi0], gravity, noise_cfg);
-            if flags(1) ~= 0 || any(gnss_meas(1:3) ~= 0)
-                state_est(1:3) = gnss_meas(1:3);
-                state_est(4:6) = gnss_meas(4:6);
-            end
-            if flags(2) ~= 0
-                state_est(3) = depth_meas;
-            end
-            align_phase = 3;
-            t_align = block.CurrentTime;
-        end
-    end
-
 else
     % --- Pha 3: Chế độ điều hướng định vị tích hợp ES-EKF (100 Hz) ---
     [state_est, P_est, upd_stat, ~] = esekf19_step( ...

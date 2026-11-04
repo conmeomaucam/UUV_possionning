@@ -13,3 +13,11 @@ slprj/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# C2000 Compiler & IDE build artifacts
+*.obj
+*.pp
+*.lock
+.theia/
+ccs2101/
+MathWorks/

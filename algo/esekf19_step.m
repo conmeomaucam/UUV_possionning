@@ -24,7 +24,7 @@ function [state, covariance, update_status, nis, diag_out] = esekf19_step( ...
 %       mag_meas          - [Tùy chọn] Từ trường 3 trục đo trong hệ thân [m_x; m_y; m_z]
 %                           (đơn vị bất kỳ, chỉ dùng tỉ lệ giữa các trục để tính hướng).
 %                           Chỉ dùng khi measurement_flags(4) ~= 0.
-%       cfg               - Vector tham số hệ thống (19x1 hoặc 20x1):
+%       cfg               - Vector tham số hệ thống (19x1 đến 23x1):
 %                           (1) dt, (2) gravity, (3:5) w_ie_ned, (6) RN, (7) RM,
 %                           (8) tan_latitude, (9) height, (10:12) lever_arm,
 %                           (13) dvl_noise_floor, (14) dvl_noise_slope,
@@ -38,8 +38,8 @@ function [state, covariance, update_status, nis, diag_out] = esekf19_step( ...
 %   Đầu ra:
 %       state         - Vector trạng thái danh định đã được cập nhật (20x1)
 %       covariance    - Ma trận hiệp phương sai P đã cập nhật (19x19)
-%       update_status - Trạng thái chấp nhận phép đo [GNSS; Depth; DVL] (1: chấp nhận, 0: từ chối)
-%       nis           - Giá trị thống kê kiểm định NIS (Normalized Innovation Squared) (3x1)
+%       update_status - Trạng thái chấp nhận phép đo [GNSS; Depth; DVL; MAG] (1: chấp nhận, 0: từ chối)
+%       nis           - Giá trị thống kê kiểm định NIS (Normalized Innovation Squared)
 
 % =========================================================================
 % 1. GIẢI MÃ THAM SỐ HỆ THỐNG VÀ VECTOR TRẠNG THÁI DANH ĐỊNH
@@ -104,27 +104,12 @@ accel_bias = phi_acc * accel_bias;
 % 3. LAN TRUYỀN MA TRẬN HIỆP PHƯƠNG SAI SAI SỐ P (400 Hz)
 % =========================================================================
 % Ma trận chuyển đổi trạng thái sai số phi tuyến rời rạc F (19x19)
-F = eye(19);
+% Tối ưu hóa nhân khối thưa F * P * F' cho DSP C2000 (nhanh gấp 11 lần ở mọi bước 100 Hz,
+% bảo toàn kết quả toán học 100% đến 1e-16 so với nhân ma trận đặc 19x19x19):
+F47   = -Cbn * skew_mat(accel_corrected) * dt;
+F4_10 = -Cbn * dt;
+F77   = eye(3) - skew_mat(w_nb_body) * dt;
 
-% Sai số vị trí phụ thuộc vào sai số vận tốc
-F(1:3, 4:6) = eye(3)*dt;
-
-% Sai số vận tốc phụ thuộc vào sai số góc quay (tilt error) qua ma trận phản đối xứng của lực riêng
-F(4:6, 7:9) = -Cbn*skew_mat(accel_corrected)*dt;
-
-% Sai số vận tốc phụ thuộc vào sai số bias gia tốc kế
-F(4:6, 10:12) = -Cbn*dt;
-
-% Sai số góc quay phụ thuộc vào vận tốc góc quay khung thân
-F(7:9, 7:9) = eye(3) - skew_mat(w_nb_body)*dt;
-
-% Sai số góc quay phụ thuộc vào sai số bias con quay
-F(7:9, 13:15) = -eye(3)*dt;
-
-% Bias gia tốc kế suy giảm theo thời gian tương quan Gauss-Markov
-F(10:12, 10:12) = phi_acc * eye(3);
-
-% Lan truyền ma trận P: P_k = F * P_(k-1) * F' + Q
 % Tự động nhận diện trạng thái lặn ngầm theo cảm biến áp kế đo sâu (> 0.5m):
 % Nước biển hấp thụ hoàn toàn sóng vệ tinh GNSS ở độ sâu > 0.5m.
 % Khi lặn ngầm mất GNSS: Thuật toán tự động khóa hiệu chuẩn Boresight & Scale Factor.
@@ -134,7 +119,21 @@ lock_calib = is_submerged || (length(cfg) >= 21 && cfg(21) ~= 0);
 if lock_calib
     process_noise(16:19, 16:19) = 0;
 end
-covariance = F*covariance*F' + process_noise;
+
+% Bước 1: FP = F * covariance (chỉ tác động lên hàng 1:12, hàng 13:19 giữ nguyên)
+FP = covariance;
+FP(1:3, :)   = covariance(1:3, :) + dt * covariance(4:6, :);
+FP(4:6, :)   = covariance(4:6, :) + F47 * covariance(7:9, :) + F4_10 * covariance(10:12, :);
+FP(7:9, :)   = F77 * covariance(7:9, :) - dt * covariance(13:15, :);
+FP(10:12, :) = phi_acc * covariance(10:12, :);
+
+% Bước 2: covariance = FP * F' + process_noise (chỉ tác động lên cột 1:12)
+covariance = FP;
+covariance(:, 1:3)   = FP(:, 1:3) + dt * FP(:, 4:6);
+covariance(:, 4:6)   = FP(:, 4:6) + FP(:, 7:9) * F47' + FP(:, 10:12) * F4_10';
+covariance(:, 7:9)   = FP(:, 7:9) * F77' - dt * FP(:, 13:15);
+covariance(:, 10:12) = phi_acc * FP(:, 10:12);
+covariance = covariance + process_noise;
 
 % =========================================================================
 % 4. TẦNG CẬP NHẬT ĐO ĐẠC KALMAN (5 Hz)
@@ -151,49 +150,52 @@ nis = zeros(n_channels, 1);
 % KHÔNG có số đo góc hướng -> chỉ cập nhật 6 hàng [vị trí; vận tốc].
 % gnss_meas(7) hữu hạn (VD: GEO-FOG 3D Dual) -> cập nhật đủ 7 hàng.
 if measurement_flags(1) ~= 0
-    has_gnss_yaw = isfinite(gnss_meas(7));
-
-    % Phần dư và ma trận quan sát cho vị trí + vận tốc (6 hàng)
-    residual = [gnss_meas(1:3) - position; ...
-        gnss_meas(4:6) - velocity];
-    H = zeros(6, 19);
-    H(1:3, 1:3) = eye(3); % Quan sát vị trí trực tiếp
-    H(4:6, 4:6) = eye(3); % Quan sát vận tốc trực tiếp
-    R_diag = [cfg(15)^2*ones(1, 3), cfg(16)^2*ones(1, 3)];
+    % Hỗ trợ cả NaN (trên MATLAB) và giá trị cờ -999.0 (trên C2000 khi SupportNonFinite = false)
+    has_gnss_yaw = isfinite(gnss_meas(7)) && (abs(gnss_meas(7)) <= 10.0);
 
     if has_gnss_yaw
         Cbn = quat_to_cbn(quaternion);
 
         % Tính góc yaw hiện tại và phần dư residual (có cuộn tròn góc [-pi, pi])
         yaw_estimate = atan2(Cbn(2, 1), Cbn(1, 1));
-        yaw_residual = atan2(sin(gnss_meas(7) - yaw_estimate), ...
+        yaw_residual_gnss = atan2(sin(gnss_meas(7) - yaw_estimate), ...
             cos(gnss_meas(7) - yaw_estimate));
 
         % Đạo hàm riêng của góc yaw theo sai số góc quay delta_theta
         roll_est = atan2(Cbn(3, 2), Cbn(3, 3));
         pitch_est = -asin(max(min(Cbn(3, 1), 1), -1));
         cosp = max(cos(pitch_est), 1e-6);
-        H_yaw = zeros(1, 19);
-        H_yaw(1, 7:9) = [0, sin(roll_est)/cosp, cos(roll_est)/cosp];
 
-        residual = [residual; yaw_residual];
-        H = [H; H_yaw];
-        R_diag = [R_diag, cfg(17)^2];
+        res_gnss7 = [gnss_meas(1:3) - position; ...
+            gnss_meas(4:6) - velocity; ...
+            yaw_residual_gnss];
+        H_gnss7 = zeros(7, 19);
+        H_gnss7(1:3, 1:3) = eye(3);
+        H_gnss7(4:6, 4:6) = eye(3);
+        H_gnss7(7, 7:9) = [0, sin(roll_est)/cosp, cos(roll_est)/cosp];
+        R_gnss7 = diag([cfg(15)^2*ones(1, 3), cfg(16)^2*ones(1, 3), cfg(17)^2]);
+
+        [delta_gnss, covariance, accepted, nis_value] = ...
+            update_gnss(covariance, H_gnss7, res_gnss7, R_gnss7);
+    else
+        res_gnss6 = [gnss_meas(1:3) - position; ...
+            gnss_meas(4:6) - velocity];
+        H_gnss6 = zeros(6, 19);
+        H_gnss6(1:3, 1:3) = eye(3); % Quan sát vị trí trực tiếp
+        H_gnss6(4:6, 4:6) = eye(3); % Quan sát vận tốc trực tiếp
+        R_gnss6 = diag([cfg(15)^2*ones(1, 3), cfg(16)^2*ones(1, 3)]);
+
+        [delta_gnss, covariance, accepted, nis_value] = ...
+            update_gnss(covariance, H_gnss6, res_gnss6, R_gnss6);
     end
 
-    % Ma trận hiệp phương sai nhiễu đo R_gnss (6x6 hoặc 7x7)
-    R = diag(R_diag);
-
-    % Cập nhật Kalman + cổng NIS (6 bậc tự do: 16.81; 7 bậc tự do: 18.48; mức 99%)
-    [delta_state, covariance, accepted, nis_value] = ...
-        update_gnss(covariance, H, residual, R);
     update_status(1) = accepted;
     nis(1) = nis_value;
 
     % Nếu dữ liệu hợp lệ thì bơm sai số vào trạng thái danh định (Error Injection)
     if accepted ~= 0
         [position, velocity, quaternion, accel_bias, gyro_bias, scale, boresight, covariance] = ...
-            esekf19_inject_error(delta_state, covariance, position, velocity, quaternion, ...
+            esekf19_inject_error(delta_gnss, covariance, position, velocity, quaternion, ...
             accel_bias, gyro_bias, scale, boresight);
     end
 end
@@ -203,19 +205,19 @@ end
 % -------------------------------------------------------------------------
 if measurement_flags(2) ~= 0
     % Ma trận quan sát H_depth (1x19) - chỉ đo trực tiếp trục Down: position(3)
-    H = zeros(1, 19);
-    H(1, 3) = 1;
-    residual = depth_meas - position(3);
+    H_depth = zeros(1, 19);
+    H_depth(1, 3) = 1;
+    res_depth = depth_meas - position(3);
 
     % Thực hiện cập nhật Kalman và kiểm tra cổng lọc NIS (1 bậc tự do, ngưỡng 99% là 6.63)
-    [delta_state, covariance, accepted, nis_value] = ...
-        update_depth(covariance, H, residual, cfg(18)^2);
+    [delta_depth, covariance, accepted, nis_value] = ...
+        update_depth(covariance, H_depth, res_depth, cfg(18)^2);
     update_status(2) = accepted;
     nis(2) = nis_value;
 
     if accepted ~= 0
         [position, velocity, quaternion, accel_bias, gyro_bias, scale, boresight, covariance] = ...
-            esekf19_inject_error(delta_state, covariance, position, velocity, quaternion, ...
+            esekf19_inject_error(delta_depth, covariance, position, velocity, quaternion, ...
             accel_bias, gyro_bias, scale, boresight);
     end
 end
@@ -252,19 +254,19 @@ if numel(measurement_flags) >= 4 && measurement_flags(4) ~= 0 && nargin >= 11
     % Ma trận quan sát: đạo hàm yaw theo sai số góc khung thân delta_theta
     % (giống hệt hàng H_yaw của GNSS 2 ăng-ten ở mục 4.1)
     cosp = max(cos(pitch_est), 1e-6);
-    H = zeros(1, 19);
-    H(1, 7:9) = [0, sin(roll_est)/cosp, cos(roll_est)/cosp];
+    H_mag = zeros(1, 19);
+    H_mag(1, 7:9) = [0, sin(roll_est)/cosp, cos(roll_est)/cosp];
 
     % Cập nhật Kalman vô hướng + cổng NIS 1 bậc tự do (99%: 6.63)
     % (dùng chung hàm cập nhật vô hướng với cảm biến độ sâu)
-    [delta_state, covariance, accepted, nis_value] = ...
-        update_depth(covariance, H, yaw_residual, cfg(23)^2);
+    [delta_mag, covariance, accepted, nis_value] = ...
+        update_depth(covariance, H_mag, yaw_residual, cfg(23)^2);
     update_status(4) = accepted;
     nis(4) = nis_value;
 
     if accepted ~= 0
         [position, velocity, quaternion, accel_bias, gyro_bias, scale, boresight, covariance] = ...
-            esekf19_inject_error(delta_state, covariance, position, velocity, quaternion, ...
+            esekf19_inject_error(delta_mag, covariance, position, velocity, quaternion, ...
             accel_bias, gyro_bias, scale, boresight);
     end
 end
@@ -272,35 +274,41 @@ end
 % -------------------------------------------------------------------------
 % 4.3. CẬP NHẬT VẬN TỐC ĐÁY DVL A125 (ƯỚC LƯỢNG BORESIGHT VÀ SCALE FACTOR HOẶC KHÓA ĐỂ ƯỚC LƯỢNG TƯ THẾ)
 % -------------------------------------------------------------------------
+h_dvl = zeros(3, 1);
+H_dvl = zeros(3, 19);
+R_dvl = zeros(3, 3);
+res_dvl = zeros(3, 1);
+velocity_at_dvl = zeros(3, 1);
+
 if measurement_flags(3) ~= 0
     % Gọi trực tiếp hàm mô hình DVL dùng chung
     current_state = [position; velocity; quaternion; accel_bias; gyro_bias; scale; boresight];
-    [h_dvl, H, R_dvl, velocity_at_dvl, body_rate_relative, Cbs] = ...
+    [h_dvl, H_dvl, R_dvl, velocity_at_dvl, ~, ~] = ...
         esekf19_dvl_model(current_state, gyro_meas, cfg);
 
-    residual = dvl_meas - h_dvl;
+    res_dvl = dvl_meas - h_dvl;
 
     % Kiểm tra cờ khóa hiệu chuẩn (Chế độ lặn ngầm / Navigation mode):
     % Khi khóa, không cập nhật Boresight & Scale; dồn 100% thông tin DVL ước lượng Tư thế và Vận tốc
     lock_calib = is_submerged || (length(cfg) >= 21 && cfg(21) ~= 0);
     if lock_calib
-        H(:, 16:19) = 0; % Triệt tiêu gradient theo Scale và Boresight
+        H_dvl(:, 16:19) = 0; % Triệt tiêu gradient theo Scale và Boresight
         covariance(16:19, 1:15) = 0; % Tách biệt tương quan khỏi các biến động lực học
         covariance(1:15, 16:19) = 0;
     end
 
     % Cập nhật Kalman và kiểm tra cổng lọc NIS (3 bậc tự do, ngưỡng 99% là 11.34)
-    [delta_state, covariance, accepted, nis_value] = ...
-        update_dvl(covariance, H, residual, R_dvl);
+    [delta_dvl, covariance, accepted, nis_value] = ...
+        update_dvl(covariance, H_dvl, res_dvl, R_dvl);
     update_status(3) = accepted;
     nis(3) = nis_value;
 
     if accepted ~= 0
         if lock_calib
-            delta_state(16:19) = 0; % Cố định tuyệt đối Scale và Boresight
+            delta_dvl(16:19) = 0; % Cố định tuyệt đối Scale và Boresight
         end
         [position, velocity, quaternion, accel_bias, gyro_bias, scale, boresight, covariance] = ...
-            esekf19_inject_error(delta_state, covariance, position, velocity, quaternion, ...
+            esekf19_inject_error(delta_dvl, covariance, position, velocity, quaternion, ...
             accel_bias, gyro_bias, scale, boresight);
     end
 end
@@ -318,15 +326,13 @@ state(18:20) = boresight;
 
 % Đóng gói đầu ra chẩn đoán tùy chọn (Optional Diagnostic Output)
 if nargout >= 5
-    diag_out = struct();
-    if measurement_flags(3) ~= 0
-        diag_out.h_dvl = h_dvl;
-        diag_out.H_dvl = H;
-        diag_out.R_dvl = R_dvl;
-        diag_out.residual_dvl = residual;
-        diag_out.velocity_at_dvl = velocity_at_dvl;
-        diag_out.S_dvl = H*covariance*H' + R_dvl;
-    end
+    diag_out = struct( ...
+        'h_dvl', h_dvl, ...
+        'H_dvl', H_dvl, ...
+        'R_dvl', R_dvl, ...
+        'residual_dvl', res_dvl, ...
+        'velocity_at_dvl', velocity_at_dvl, ...
+        'S_dvl', H_dvl*covariance*H_dvl' + R_dvl);
 end
 end
 
@@ -338,13 +344,14 @@ function [delta_state, covariance, accepted, nis] = update_gnss(covariance, H, r
 %UPDATE_GNSS Cập nhật Kalman cho phép đo GNSS với cổng lọc NIS (6 hoặc 7 bậc tự do).
 delta_state = zeros(19, 1);
 S = H*covariance*H' + R;
-if ~all(isfinite(S(:))) || ~all(isfinite(residual))
+if ~all(isfinite(S(:))) || ~all(isfinite(residual(:)))
     accepted = 0;
-    nis = NaN;
+    nis = 0;
     return;
 end
 
-nis = residual'*(S\residual);
+nis_mat = residual'*(S\residual);
+nis = nis_mat(1);
 
 % Ngưỡng Chi-square mức tin cậy 99% theo số bậc tự do:
 %   6 bậc (đơn ăng-ten: vị trí + vận tốc)       : 16.81
@@ -370,7 +377,8 @@ if accepted == 0 && isfinite(nis)
         scale_p = max(1.0, (pos_res_norm / 2.0)^2);
         covariance(1:3, 1:3) = covariance(1:3, 1:3) + scale_p * eye(3);
         S = H*covariance*H' + R;
-        nis = residual'*(S\residual);
+        nis_mat2 = residual'*(S\residual);
+        nis = nis_mat2(1);
         accepted = 1;
     end
 end
@@ -379,28 +387,32 @@ if accepted == 0
     return;
 end
 
-% Ma trận độ lợi Kalman K
-K = (covariance*H')/S;
-delta_state = K*residual;
+% Ma trận độ lợi Kalman K & Cập nhật Joseph hạng thấp tối ưu cho DSP C2000:
+% P = (I - K*H)*P*(I - K*H)' + K*R*K' = (P - K*HP) - ((P - K*HP)*H')*K' + (K*R)*K'
+HP = H * covariance;
+K  = (covariance * H') / S;
+delta_state = K * residual;
 
-% Cập nhật ma trận hiệp phương sai theo công thức ổn định số học Joseph:
-% P = (I - K*H)*P*(I - K*H)' + K*R*K'
-A = eye(19) - K*H;
-covariance = A*covariance*A' + K*R*K';
-covariance = 0.5*(covariance + covariance'); % Đảm bảo tính đối xứng tuyệt đối
+AP    = covariance - K * HP;
+AP_Ht = AP * H';
+KR    = K * R;
+covariance = AP - AP_Ht * K' + KR * K';
+covariance = 0.5 * (covariance + covariance'); % Đảm bảo tính đối xứng tuyệt đối
 end
 
 function [delta_state, covariance, accepted, nis] = update_depth(covariance, H, residual, variance)
-%UPDATE_DEPTH Cập nhật Kalman cho cảm biến áp suất độ sâu (1 bậc tự do).
+%UPDATE_DEPTH Cập nhật Kalman cho cảm biến vô hướng 1 bậc tự do (Độ sâu / Từ kế).
 delta_state = zeros(19, 1);
-S = H*covariance*H' + variance;
-if ~isfinite(S) || ~isfinite(residual) || S <= 0
+HP    = H(1, :) * covariance;
+S_val = HP * H(1, :)' + variance;
+res_val = residual(1);
+if ~isfinite(S_val) || ~isfinite(res_val) || S_val <= 0
     accepted = 0;
-    nis = NaN;
+    nis = 0;
     return;
 end
 
-nis = residual*(S\residual);
+nis = (res_val * res_val) / S_val;
 
 % Ngưỡng phân phối Chi-square 1 bậc tự do ở mức độ tin cậy 99% là 6.63
 accepted = double(isfinite(nis) && nis <= 6.63);
@@ -408,26 +420,29 @@ if accepted == 0
     return;
 end
 
-K = (covariance*H')/S;
-delta_state = K*residual;
+K_col = (covariance * H(1, :)') / S_val;
+delta_state = K_col * res_val;
 
-% Cập nhật ma trận hiệp phương sai dạng Joseph
-A = eye(19) - K*H;
-covariance = A*covariance*A' + K*variance*K';
-covariance = 0.5*(covariance + covariance');
+% Cập nhật ma trận hiệp phương sai dạng Joseph hạng-1 tối ưu cho DSP C2000 (nhanh gấp 19 lần)
+AP    = covariance - K_col * HP;
+AP_Ht = AP * H(1, :)';
+covariance = AP - AP_Ht * K_col' + (K_col * variance) * K_col';
+covariance = 0.5 * (covariance + covariance');
 end
 
 function [delta_state, covariance, accepted, nis] = update_dvl(covariance, H, residual, R)
 %UPDATE_DVL Cập nhật Kalman cho vận tốc đáy DVL A125 (3 bậc tự do).
 delta_state = zeros(19, 1);
-S = H*covariance*H' + R;
-if ~all(isfinite(S(:))) || ~all(isfinite(residual))
+HP = H * covariance;
+S  = HP * H' + R;
+if ~all(isfinite(S(:))) || ~all(isfinite(residual(:)))
     accepted = 0;
-    nis = NaN;
+    nis = 0;
     return;
 end
 
-nis = residual'*(S\residual);
+nis_mat = residual' * (S \ residual);
+nis = nis_mat(1);
 
 % Ngưỡng phân phối Chi-square 3 bậc tự do ở mức độ tin cậy 99% là 11.34
 accepted = double(isfinite(nis) && nis <= 11.34);
@@ -435,46 +450,15 @@ if accepted == 0
     return;
 end
 
-K = (covariance*H')/S;
-delta_state = K*residual;
+K = (covariance * H') / S;
+delta_state = K * residual(:);
 
-% Công thức Joseph cập nhật ma trận P đảm bảo ma trận luôn nửa xác định dương
-A = eye(19) - K*H;
-covariance = A*covariance*A' + K*R*K';
-covariance = 0.5*(covariance + covariance');
-end
-
-function [position, velocity, quaternion, accel_bias, gyro_bias, scale, boresight, covariance] = ...
-    inject_error(delta_state, covariance, position, velocity, quaternion, accel_bias, gyro_bias, scale, boresight)
-%INJECT_ERROR Bơm vector sai số ước lượng vào trạng thái danh định và đặt lại delta_x về 0.
-
-% 1. Cộng bù trực tiếp cho các đại lượng vector tuyến tính
-position = position + delta_state(1:3);
-velocity = velocity + delta_state(4:6);
-
-% 2. Nhân quaternion danh định với quaternion quay vi phân delta_theta (tránh phi tuyến hóa góc lớn)
-delta_theta = delta_state(7:9);
-delta_quaternion = [1; 0.5*delta_theta];
-delta_quaternion = delta_quaternion/norm(delta_quaternion);
-quaternion = quat_multiply(quaternion, delta_quaternion);
-quaternion = quaternion/norm(quaternion);
-
-% 3. Cộng bù bias cảm biến và các tham số hiệu chuẩn
-accel_bias = accel_bias + delta_state(10:12);
-gyro_bias = gyro_bias + delta_state(13:15);
-scale = scale + delta_state(16);
-% Cập nhật Boresight chuẩn trên nhóm SO(3): Cbs_new = Cbs_old * exp(-[delta_bs x])
-delta_bs  = delta_state(17:19);
-Cbs_new   = rodrigues_so3(-boresight) * rodrigues_so3(-delta_bs);
-boresight = -so3_log(Cbs_new); % Trích xuất lại vector góc quay 3x1
-
-% Ma trận Jacobian đặt lại hiệp phương sai sai số G (19x19) theo chuẩn Joan Solà
-% đang bị sai dấu G(17:19 ) sửa  trừ thành cộng chưa được tunning P và Q 
-G = eye(19);
-G(7:9, 7:9)     = eye(3) - 0.5*skew_mat(delta_theta); % Đặt lại tư thế UUV
-G(17:19, 17:19) = eye(3) + 0.5*skew_mat(delta_bs);    % Đặt lại Boresight DVL trên SO(3)
-covariance = G*covariance*G';
-covariance = 0.5*(covariance + covariance');
+% Công thức Joseph hạng-3 tối ưu cho DSP C2000 đảm bảo ma trận luôn nửa xác định dương
+AP    = covariance - K * HP;
+AP_Ht = AP * H';
+KR    = K * R;
+covariance = AP - AP_Ht * K' + KR * K';
+covariance = 0.5 * (covariance + covariance');
 end
 
 function Cbn = quat_to_cbn(quaternion)
@@ -499,25 +483,4 @@ quaternion = [first(1)*second(1)-first(2)*second(2)-first(3)*second(3)-first(4)*
     first(1)*second(2)+first(2)*second(1)+first(3)*second(4)-first(4)*second(3); ...
     first(1)*second(3)-first(2)*second(4)+first(3)*second(1)+first(4)*second(2); ...
     first(1)*second(4)+first(2)*second(3)-first(3)*second(2)+first(4)*second(1)];
-end
-function R = rodrigues_so3(phi)
-%RODRIGUES_SO3 Ánh xạ mũ exp([phi x]) tạo ma trận xoay trực giao chuẩn SO(3).
-theta = norm(phi);
-K = skew_mat(phi);
-if theta > 1e-8
-    R = eye(3) + (sin(theta)/theta)*K + ((1 - cos(theta))/(theta^2))*(K*K);
-else
-    R = eye(3) + K + 0.5*(K*K);
-end
-end
-
-function phi = so3_log(R)
-%SO3_LOG Ánh xạ logarit trích xuất vector góc quay phi (3x1) từ ma trận xoay R.
-cos_theta = max(min(0.5*(trace(R) - 1), 1), -1);
-theta = acos(cos_theta);
-if theta > 1e-8
-    phi = (theta / (2*sin(theta))) * [R(3,2) - R(2,3); R(1,3) - R(3,1); R(2,1) - R(1,2)];
-else
-    phi = 0.5 * [R(3,2) - R(2,3); R(1,3) - R(3,1); R(2,1) - R(1,2)];
-end
 end

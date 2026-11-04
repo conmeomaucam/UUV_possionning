@@ -1,0 +1,264 @@
+******************************************************************************
+             TMS320C2000 Linker PC v25.11.1                    
+******************************************************************************
+>> Linked Wed Nov  4 10:44:01 2026
+
+OUTPUT FILE NAME:   <C:\Users\Thinkpad\Desktop\BORESIGHT_ES_EKF\C2000_ESEKF19\c2000_firmware\esekf19_c2000_hil.out>
+ENTRY POINT SYMBOL: "_c_int00"  address: 0000c7f3
+
+
+MEMORY CONFIGURATION
+
+         name            origin    length      used     unused   attr    fill
+----------------------  --------  ---------  --------  --------  ----  --------
+PAGE 0:
+  BEGIN                 00000000   00000002  00000000  00000002  RWIX
+  RAMM0                 00000122   000002de  0000001e  000002c0  RWIX
+  RAMGS0_GS7            0000c000   00007e00  0000083c  000075c4  RWIX
+  RESET                 003fffc0   00000002  00000000  00000002  RWIX
+
+PAGE 1:
+  BOOT_RSVD             00000002   00000120  00000000  00000120  RWIX
+  RAMM1                 00000400   00000400  00000000  00000400  RWIX
+  CLA1_TO_CPU1_MSGRAM   00001480   00000080  00000000  00000080  RWIX
+  CPU1_TO_CLA1_MSGRAM   00001500   00000080  00000000  00000080  RWIX
+  RAMLS0_LS1            00008000   00001000  00000800  00000800  RWIX
+  RAMLS2_D1             00009000   00003000  0000024a  00002db6  RWIX
+  SHM_GS7_CPU1_TO_CPU2  00013e00   00000200  00000000  00000200  RWIX
+  CPU2_TO_CPU1_MSGRAM   0003f800   00000400  00000000  00000400  RWIX
+  CPU1_TO_CPU2_MSGRAM   0003fc00   00000400  00000000  00000400  RWIX
+
+
+SECTION ALLOCATION MAP
+
+ output                                  attributes/
+section   page    origin      length       input sections
+--------  ----  ----------  ----------   ----------------
+.cinit     0    00000122    0000001e     
+                  00000122    0000000b     (.cinit..data.load) [load image, compression = lzss]
+                  0000012d    00000001     --HOLE-- [fill = 0]
+                  0000012e    00000006     (__TI_handler_table)
+                  00000134    00000004     (.cinit..bss.load) [load image, compression = zero_init]
+                  00000138    00000008     (__TI_cinit_table)
+
+.text      0    0000c000    0000083c     
+                  0000c000    0000029b     c2000_vcu2_crc.obj (.text)
+                  0000c29b    00000001     rts2800_fpu32_eabi.lib : startup.c.obj (.text)
+                  0000c29c    000001b5     c2000_shared_ipc.obj (.text)
+                  0000c451    000000f1     c2000_bsp_sys.obj (.text)
+                  0000c542    000000ec     c2000_cla_preproc.obj (.text)
+                  0000c62e    000000b6     c2000_scia_driver.obj (.text)
+                  0000c6e4    0000006d     c2000_hil_main.obj (.text)
+                  0000c751    0000002e     rts2800_fpu32_eabi.lib : copy_decompress_lzss.c.obj (.text:decompress:lzss)
+                  0000c77f    0000002b                            : autoinit.c.obj (.text:__TI_auto_init_nobinit_nopinit)
+                  0000c7aa    00000029                            : exit.c.obj (.text)
+                  0000c7d3    00000020                            : memcpy.c.obj (.text)
+                  0000c7f3    00000017                            : boot28.asm.obj (.text)
+                  0000c80a    00000012                            : args_main.c.obj (.text)
+                  0000c81c    0000000d                            : copy_zero_init.c.obj (.text:decompress:ZI:__TI_zero_init_nomemset)
+                  0000c829    00000009                            : _lock.c.obj (.text)
+                  0000c832    00000008                            : copy_decompress_none.c.obj (.text:decompress:none)
+                  0000c83a    00000002                            : pre_init.c.obj (.text)
+
+.init_array 
+*          0    00000122    00000000     UNINITIALIZED
+
+.reset     0    003fffc0    00000000     DSECT
+
+.stack     1    00008000    00000800     UNINITIALIZED
+                  00008000    00000800     --HOLE--
+
+.bss       1    00009000    0000013c     UNINITIALIZED
+                  00009000    0000006c     c2000_hil_main.obj (.bss)
+                  0000906c    00000068     c2000_hil_main.obj (.bss:g_rx_raw_buf)
+                  000090d4    00000068     c2000_hil_main.obj (.bss:g_tx_raw_buf)
+
+.data      1    0000923c    0000000e     UNINITIALIZED
+                  0000923c    00000003     c2000_scia_driver.obj (.data)
+                  0000923f    00000001     c2000_hil_main.obj (.data)
+                  00009240    00000006     rts2800_fpu32_eabi.lib : exit.c.obj (.data)
+                  00009246    00000002                            : _lock.c.obj (.data:_lock)
+                  00009248    00000002                            : _lock.c.obj (.data:_unlock)
+
+.const     1    0000913c    00000100     
+                  0000913c    00000100     c2000_vcu2_crc.obj (.const:s_vcu2_crc16_ccitt_lut)
+
+MODULE SUMMARY
+
+       Module                       code   ro data   rw data
+       ------                       ----   -------   -------
+    C:\Users\Thinkpad\Desktop\BORESIGHT_ES_EKF\C2000_ESEKF19\c2000_firmware\
+       c2000_vcu2_crc.obj           667    256       0      
+       c2000_shared_ipc.obj         437    0         0      
+       c2000_hil_main.obj           109    0         317    
+       c2000_bsp_sys.obj            241    0         0      
+       c2000_cla_preproc.obj        236    0         0      
+       c2000_scia_driver.obj        182    0         3      
+    +--+----------------------------+------+---------+---------+
+       Total:                       1872   256       320    
+                                                            
+    C:\ti\ccs2101\ccs\tools\compiler\ti-cgt-c2000_25.11.1.LTS\lib\rts2800_fpu32_eabi.lib
+       exit.c.obj                   41     0         6      
+       copy_decompress_lzss.c.obj   46     0         0      
+       autoinit.c.obj               43     0         0      
+       memcpy.c.obj                 32     0         0      
+       boot28.asm.obj               23     0         0      
+       args_main.c.obj              18     0         0      
+       _lock.c.obj                  9      0         4      
+       copy_zero_init.c.obj         13     0         0      
+       copy_decompress_none.c.obj   8      0         0      
+       pre_init.c.obj               2      0         0      
+       startup.c.obj                1      0         0      
+    +--+----------------------------+------+---------+---------+
+       Total:                       236    0         10     
+                                                            
+       Stack:                       0      0         2048   
+       Linker Generated:            0      29        0      
+    +--+----------------------------+------+---------+---------+
+       Grand Total:                 2108   285       2378   
+
+
+LINKER GENERATED COPY TABLES
+
+__TI_cinit_table @ 00000138 records: 2, size/record: 4, table size: 8
+	.data: load addr=00000122, load size=0000000b bytes, run addr=0000923c, run size=0000000e bytes, compression=lzss
+	.bss: load addr=00000134, load size=00000004 bytes, run addr=00009000, run size=0000013c bytes, compression=zero_init
+
+
+LINKER GENERATED HANDLER TABLE
+
+__TI_handler_table @ 0000012e records: 3, size/record: 2, table size: 6
+	index: 0, handler: __TI_zero_init
+	index: 1, handler: __TI_decompress_lzss
+	index: 2, handler: __TI_decompress_none
+
+
+GLOBAL DATA SYMBOLS: SORTED BY DATA PAGE
+
+address     data page           name
+--------    ----------------    ----
+00008000     200 (00008000)     __stack
+
+00009240     249 (00009240)     __TI_enable_exit_profile_output
+00009242     249 (00009240)     __TI_cleanup_ptr
+00009244     249 (00009240)     __TI_dtors_ptr
+00009246     249 (00009240)     _lock
+00009248     249 (00009240)     _unlock
+
+
+GLOBAL SYMBOLS: SORTED ALPHABETICALLY BY Name 
+
+page  address   name                           
+----  -------   ----                           
+0     0000c7aa  C$$EXIT                        
+0     00000138  __TI_CINIT_Base                
+0     00000140  __TI_CINIT_Limit               
+0     00000140  __TI_CINIT_Warm                
+0     0000012e  __TI_Handler_Table_Base        
+0     00000134  __TI_Handler_Table_Limit       
+1     00008800  __TI_STACK_END                 
+abs   00000800  __TI_STACK_SIZE                
+0     0000c77f  __TI_auto_init_nobinit_nopinit 
+1     00009242  __TI_cleanup_ptr               
+0     0000c751  __TI_decompress_lzss           
+0     0000c832  __TI_decompress_none           
+1     00009244  __TI_dtors_ptr                 
+1     00009240  __TI_enable_exit_profile_output
+abs   ffffffff  __TI_pprof_out_hndl            
+abs   ffffffff  __TI_prof_data_size            
+abs   ffffffff  __TI_prof_data_start           
+0     0000c81c  __TI_zero_init_nomemset        
+abs   ffffffff  __c_args__                     
+1     00008000  __stack                        
+0     0000c80a  _args_main                     
+0     0000c7f3  _c_int00                       
+1     00009246  _lock                          
+0     0000c831  _nop                           
+0     0000c82d  _register_lock                 
+0     0000c829  _register_unlock               
+0     0000c29b  _system_post_cinit             
+0     0000c83a  _system_pre_init               
+1     00009248  _unlock                        
+0     0000c7aa  abort                          
+0     0000c52e  c2000_bsp_blink_startup_leds   
+0     0000c49f  c2000_bsp_init_cpu1            
+0     0000c476  c2000_bsp_init_cpu2            
+0     0000c470  c2000_bsp_led_blue_on          
+0     0000c451  c2000_bsp_led_step_complete    
+0     0000c5e5  c2000_cla_preproc_init         
+0     0000c542  c2000_cla_preproc_run          
+0     0000c6e4  c2000_hil_process_step         
+0     0000c349  c2000_ipc_cpu1_dispatch_to_cpu2
+0     0000c6bb  c2000_scia_init                
+0     0000c6b5  c2000_scia_lock_baud           
+0     0000c65c  c2000_scia_read_byte           
+0     0000c67d  c2000_scia_read_sync_frame     
+0     0000c63f  c2000_scia_set_brr             
+0     0000c62e  c2000_scia_write_frame         
+0     0000c29c  c2000_shared_ipc_init_cpu1     
+0     0000c000  c2000_vcu2_crc16_ccitt         
+0     0000c1ee  c2000_vcu2_pack_rx_frame       
+0     0000c015  c2000_vcu2_unpack_tx_frame     
+0     0000c7ac  exit                           
+0     0000c713  main                           
+0     0000c7d3  memcpy                         
+
+
+GLOBAL SYMBOLS: SORTED BY Symbol Address 
+
+page  address   name                           
+----  -------   ----                           
+0     0000012e  __TI_Handler_Table_Base        
+0     00000134  __TI_Handler_Table_Limit       
+0     00000138  __TI_CINIT_Base                
+0     00000140  __TI_CINIT_Limit               
+0     00000140  __TI_CINIT_Warm                
+0     0000c000  c2000_vcu2_crc16_ccitt         
+0     0000c015  c2000_vcu2_unpack_tx_frame     
+0     0000c1ee  c2000_vcu2_pack_rx_frame       
+0     0000c29b  _system_post_cinit             
+0     0000c29c  c2000_shared_ipc_init_cpu1     
+0     0000c349  c2000_ipc_cpu1_dispatch_to_cpu2
+0     0000c451  c2000_bsp_led_step_complete    
+0     0000c470  c2000_bsp_led_blue_on          
+0     0000c476  c2000_bsp_init_cpu2            
+0     0000c49f  c2000_bsp_init_cpu1            
+0     0000c52e  c2000_bsp_blink_startup_leds   
+0     0000c542  c2000_cla_preproc_run          
+0     0000c5e5  c2000_cla_preproc_init         
+0     0000c62e  c2000_scia_write_frame         
+0     0000c63f  c2000_scia_set_brr             
+0     0000c65c  c2000_scia_read_byte           
+0     0000c67d  c2000_scia_read_sync_frame     
+0     0000c6b5  c2000_scia_lock_baud           
+0     0000c6bb  c2000_scia_init                
+0     0000c6e4  c2000_hil_process_step         
+0     0000c713  main                           
+0     0000c751  __TI_decompress_lzss           
+0     0000c77f  __TI_auto_init_nobinit_nopinit 
+0     0000c7aa  C$$EXIT                        
+0     0000c7aa  abort                          
+0     0000c7ac  exit                           
+0     0000c7d3  memcpy                         
+0     0000c7f3  _c_int00                       
+0     0000c80a  _args_main                     
+0     0000c81c  __TI_zero_init_nomemset        
+0     0000c829  _register_unlock               
+0     0000c82d  _register_lock                 
+0     0000c831  _nop                           
+0     0000c832  __TI_decompress_none           
+0     0000c83a  _system_pre_init               
+1     00008000  __stack                        
+1     00008800  __TI_STACK_END                 
+1     00009240  __TI_enable_exit_profile_output
+1     00009242  __TI_cleanup_ptr               
+1     00009244  __TI_dtors_ptr                 
+1     00009246  _lock                          
+1     00009248  _unlock                        
+abs   00000800  __TI_STACK_SIZE                
+abs   ffffffff  __TI_pprof_out_hndl            
+abs   ffffffff  __TI_prof_data_size            
+abs   ffffffff  __TI_prof_data_start           
+abs   ffffffff  __c_args__                     
+
+[52 symbols]
