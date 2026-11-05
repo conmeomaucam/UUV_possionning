@@ -41,19 +41,17 @@ void c2000_bsp_init_flash(void)
 {
 #ifdef __TMS320C28XX__
     EALLOW;
-    /* Thời gian ổn định nguồn bank Flash */
+#ifndef BUILD_CPU2
+    /* Chỉ CPU1 quản lý Flash Pump và nguồn Bank (Flash Pump Semaphore thuộc về CPU1) */
     HWREG32(FLASH_FBAC_ADDR)       = (HWREG32(FLASH_FBAC_ADDR) & ~0x000000FFUL) | 0x14UL;
-    /* Bật bơm (pump) và bank ở chế độ Active */
     HWREG32(FLASH_FPAC1_ADDR)     |= 0x00000001UL;
     HWREG32(FLASH_FBFALLBACK_ADDR) = (HWREG32(FLASH_FBFALLBACK_ADDR) & ~0x00000003UL) | 0x3UL;
-    /* Tắt Prefetch + Cache trước khi đổi wait-state */
-    HWREG32(FLASH_FRD_INTF_CTRL_ADDR) &= ~0x00000003UL;
-    /* RWAIT = 3 (bits 11:8) cho 200 MHz */
-    HWREG32(FLASH_FRDCNTL_ADDR)    = (HWREG32(FLASH_FRDCNTL_ADDR) & ~0x00000F00UL) | (3UL << 8);
-    /* Bật Prefetch (bit0) + Data Cache (bit1) */
-    HWREG32(FLASH_FRD_INTF_CTRL_ADDR) |= 0x00000003UL;
-    /* Giữ ECC bật */
     HWREG32(FLASH_ECC_ENABLE_ADDR) = (HWREG32(FLASH_ECC_ENABLE_ADDR) & ~0x0000000FUL) | 0xAUL;
+#endif
+    /* Cả 2 nhân (CPU1 và CPU2) đều cấu hình bộ điều khiển đọc Flash riêng: RWAIT=3 (200 MHz) + Prefetch + Cache */
+    HWREG32(FLASH_FRD_INTF_CTRL_ADDR) &= ~0x00000003UL;
+    HWREG32(FLASH_FRDCNTL_ADDR)    = (HWREG32(FLASH_FRDCNTL_ADDR) & ~0x00000F00UL) | (3UL << 8);
+    HWREG32(FLASH_FRD_INTF_CTRL_ADDR) |= 0x00000003UL;
     EDIS;
     __asm(" RPT #7 || NOP");
 #endif

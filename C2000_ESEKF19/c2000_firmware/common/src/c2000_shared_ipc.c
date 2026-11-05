@@ -46,9 +46,11 @@ void c2000_shared_ipc_init_cpu1(void)
 
     EDIS;
 
-    /* 3. Xóa sạch vùng Shared Memory CPU1 -> CPU2 và cờ IPC */
+    /* 3. Xóa sạch vùng Shared Memory CPU1 -> CPU2, CPU2 -> CPU1 và cờ IPC */
     memset((void *)C2000_SHM_CPU1_TO_CPU2_MSGRAM_PTR, 0, sizeof(C2000_SharedSensorFrame_t));
+    memset((void *)C2000_SHM_CPU2_TO_CPU1_MSGRAM_PTR, 0, sizeof(C2000_SharedNavState_t));
     memset((void *)C2000_SHM_GS0_SENSOR_PTR,          0, sizeof(C2000_SharedSensorFrame_t));
+    memset((void *)C2000_SHM_GS1_NAV_PTR,             0, sizeof(C2000_SharedNavState_t));
     memset((void *)C2000_SHM_GS0_NAV_FALLBACK_PTR,    0, sizeof(C2000_SharedNavState_t));
 
     HWREG32(IPC_IPCACK_ADDR) = 0xFFFFFFFFUL;
@@ -204,8 +206,8 @@ void c2000_ipc_cpu1_dispatch_to_cpu2(const HIL_TxPacket_t *in_pkt,
     HWREG32(IPC_IPCSET_ADDR)      = C2000_IPC_FLAG_CPU1_TO_CPU2_REQ;
 
     if (cpu2_online != 0U) {
-        /* Đợi CPU2 giải xong ES-EKF 19 trạng thái và bật cờ IPC_FLAG1 (Timeout an toàn ~ 8 ms) */
-        while (wait_loops < 400000UL) {
+        /* Đợi CPU2 giải xong ES-EKF 19 trạng thái và bật cờ IPC_FLAG1 (ES-EKF chỉ mất 450 us, timeout an toàn 1.4 ms = 40,000 vòng) */
+        while (wait_loops < 40000UL) {
             if ((HWREG32(IPC_IPCSTS_ADDR) & C2000_IPC_FLAG_CPU2_TO_CPU1_DONE) != 0UL) {
                 HWREG32(IPC_IPCACK_ADDR) = C2000_IPC_FLAG_CPU2_TO_CPU1_DONE;
                 cpu2_completed = 1U;
