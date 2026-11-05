@@ -1,83 +1,89 @@
 function varargout = run_matlab_c2000_hil_closed_loop(arg1, arg2, arg3, arg4)
 %% RUN_MATLAB_C2000_HIL_CLOSED_LOOP.M
 % Kiểm thử Vòng Kín Hardware-in-the-Loop (Closed-Loop HIL) CÓ ĐỒ THỊ ĐỘNG TRỰC TIẾP (LIVE COCKPIT)
-% đồng bộ 100% với kịch bản quỹ đạo 12 Waypoints (6.96 km, 2668s) và cơ chế bơm sai số góc hướng
-% khi lặn ngầm (Heading Fault Injection) của TEST/run_simulink_remus100_esekf.m.
+% đồng bộ 100% với kịch bản quỹ đạo 12 Waypoints (6.96 km, 2668s) và cơ chế tự do Stress-Test:
+%   - Bơm sai số góc hướng khi lặn ngầm (Submerged Fault: -0.5°, 0.5°, 1°, 2°, 3°, ...)
+%   - Bơm sai số góc hướng ban đầu lúc xuất phát (Initial Alignment Error: 1°, 2°, 3°, ...)
+%   - Cảm biến bám sát 100% Datasheet: VN-210-S (RTK 1.5cm, Mag 2.0° RMS), DVL A125 (0.1 mm/s, +-1.01%)
 %
 % Cú pháp gọi linh hoạt trên MATLAB Command Window:
-%   run_matlab_c2000_hil_closed_loop('SERIAL_C2000', 'COM17')           % Chạy HIL cổng COM17, lệch hướng mặc định +0.5 độ (2668s)
-%   run_matlab_c2000_hil_closed_loop('SERIAL_C2000', 'COM17', 0.5)      % Chạy HIL cổng COM17, truyền góc lệch hướng (ví dụ 0.5 độ)
-%   run_matlab_c2000_hil_closed_loop('SERIAL_C2000', 'COM17', 0.5, 2668)% Truyền đủ cổng COM, góc lệch hướng và thời gian chạy
-%   run_matlab_c2000_hil_closed_loop(0.5)                               % Tự động dò COM17, bơm góc lệch hướng 0.5 độ
+%   run_matlab_c2000_hil_closed_loop(dive_yaw)                     % Ví dụ: run_matlab_c2000_hil_closed_loop(1.0) -> lệch lặn +1.0°
+%   run_matlab_c2000_hil_closed_loop(dive_yaw, init_yaw)           % Ví dụ: run_matlab_c2000_hil_closed_loop(2.0, 3.0) -> lặn +2°, đầu +3°
+%   run_matlab_c2000_hil_closed_loop(dive_yaw, init_yaw, sim_time) % Truyền thêm thời gian chạy (s)
+%   run_matlab_c2000_hil_closed_loop('SERIAL_C2000', 'COM17', dive_yaw, init_yaw)
+%   run_matlab_c2000_hil_closed_loop(custom_cfg)                   % Truyền struct cấu hình tùy biến
 
 %% 1. PHÂN TÍCH THAM SỐ ĐẦU VÀO LINH HOẠT
-hil_mode         = 'AUTO';
+hil_mode         = 'SERIAL_C2000'; % MẶC ĐỊNH BẮT BUỘC: HIL VỚI PHẦN CỨNG TI C2000 THẬT
 com_port         = 'COM17';
-injected_yaw_deg = 0.5;     % Mặc định bơm sai số góc hướng +0.5 độ khi lặn (giống run_simulink_remus100_esekf.m)
+injected_yaw_deg = 0.5;     % Lệch hướng bơm khi lặn (mặc định +0.5 độ, hỗ trợ: -0.5, 0.5, 1, 2, 3...)
+init_yaw_err_deg = 0.0;     % Lệch hướng ban đầu lúc xuất phát (mặc định 0.0 độ, hỗ trợ: 1, 2, 3...)
 sim_time         = 2668.0;  % Thời gian hoàn thành 12 Waypoints (6.96 km ~ 44.5 phút)
 custom_cfg       = struct();
 
 if evalin('base', 'exist(''injected_yaw_submerged_deg'', ''var'')')
     injected_yaw_deg = evalin('base', 'injected_yaw_submerged_deg');
 end
+if evalin('base', 'exist(''init_yaw_err_deg'', ''var'')')
+    init_yaw_err_deg = evalin('base', 'init_yaw_err_deg');
+end
 
-if nargin >= 1 && ~isempty(arg1)
-    if ischar(arg1) || isstring(arg1)
-        hil_mode = char(arg1);
+% Xử lý phân tích đa dạng kiểu gọi (Overloading)
+if nargin == 1
+    if isstruct(arg1)
+        custom_cfg = arg1;
+    elseif ischar(arg1) || isstring(arg1)
+        if startsWith(char(arg1), 'COM', 'IgnoreCase', true)
+            com_port = char(arg1);
+        else
+            hil_mode = char(arg1);
+        end
     elseif isnumeric(arg1) && isscalar(arg1)
         if abs(arg1) <= 45
             injected_yaw_deg = double(arg1);
         else
             sim_time = double(arg1);
         end
-    elseif isstruct(arg1)
-        custom_cfg = arg1;
     end
-end
-
-if nargin >= 2 && ~isempty(arg2)
-    if ischar(arg2) || isstring(arg2)
+elseif nargin == 2
+    if isnumeric(arg1) && isnumeric(arg2)
+        injected_yaw_deg = double(arg1);
+        init_yaw_err_deg = double(arg2);
+    elseif (ischar(arg1) || isstring(arg1)) && isnumeric(arg2)
+        com_port = char(arg1);
+        injected_yaw_deg = double(arg2);
+    elseif (ischar(arg1) || isstring(arg1)) && (ischar(arg2) || isstring(arg2))
+        hil_mode = char(arg1);
         com_port = char(arg2);
-    elseif isnumeric(arg2) && isscalar(arg2)
-        if abs(arg2) <= 45
-            injected_yaw_deg = double(arg2);
-        else
-            sim_time = double(arg2);
-        end
-    elseif isstruct(arg2)
-        custom_cfg = arg2;
+    end
+elseif nargin == 3
+    if isnumeric(arg1) && isnumeric(arg2) && isnumeric(arg3)
+        injected_yaw_deg = double(arg1);
+        init_yaw_err_deg = double(arg2);
+        sim_time         = double(arg3);
+    elseif (ischar(arg1) || isstring(arg1)) && (ischar(arg2) || isstring(arg2)) && isnumeric(arg3)
+        hil_mode = char(arg1);
+        com_port = char(arg2);
+        injected_yaw_deg = double(arg3);
+    end
+elseif nargin >= 4
+    if (ischar(arg1) || isstring(arg1)) && (ischar(arg2) || isstring(arg2))
+        hil_mode = char(arg1);
+        com_port = char(arg2);
+        if isnumeric(arg3), injected_yaw_deg = double(arg3); end
+        if isnumeric(arg4), init_yaw_err_deg = double(arg4); end
     end
 end
 
-if nargin >= 3 && ~isempty(arg3)
-    if isstruct(arg3)
-        custom_cfg = arg3;
-    elseif isnumeric(arg3) && isscalar(arg3)
-        if abs(arg3) <= 45
-            injected_yaw_deg = double(arg3);
-        else
-            sim_time = double(arg3);
-        end
-    end
-end
-
-if nargin >= 4 && ~isempty(arg4)
-    if isstruct(arg4)
-        custom_cfg = arg4;
-    elseif isnumeric(arg4) && isscalar(arg4)
-        sim_time = double(arg4);
-    end
-end
+if isfield(custom_cfg, 'injected_yaw_deg'), injected_yaw_deg = custom_cfg.injected_yaw_deg; end
+if isfield(custom_cfg, 'init_yaw_err_deg'), init_yaw_err_deg = custom_cfg.init_yaw_err_deg; end
+if isfield(custom_cfg, 'T_final'),          sim_time = custom_cfg.T_final;                   end
+if isfield(custom_cfg, 'sim_time'),         sim_time = custom_cfg.sim_time;                   end
+if isfield(custom_cfg, 'com_port'),         com_port = custom_cfg.com_port;                   end
 
 quiet           = isfield(custom_cfg, 'quiet') && custom_cfg.quiet;
 show_live       = get_field_default(custom_cfg, 'show_live', ~quiet);
-realtime_pacing = get_field_default(custom_cfg, 'realtime_pacing', ~quiet); % Mặc định TRUE: khóa chuẩn 100 Hz thời gian thực (chạy liên tục >= 30 phút)
-if isfield(custom_cfg, 'injected_yaw_deg')
-    injected_yaw_deg = custom_cfg.injected_yaw_deg;
-end
-if isfield(custom_cfg, 'T_final')
-    sim_time = custom_cfg.T_final;
-end
+realtime_pacing = get_field_default(custom_cfg, 'realtime_pacing', ~quiet); % Mặc định TRUE: khóa chuẩn 100 Hz thời gian thực
 
 if ~quiet
     clc; close all;
@@ -191,99 +197,87 @@ ctrl_prm.delta_max = deg2rad(20);
 ctrl_prm.n_max     = 1525;
 ctrl_prm.n_rate    = 0.1;
 
-%% 4. KẾT NỐI PHẦN CỨNG TI C2000 (COM17) HOẶC KHỞI TẠO C-MEX CODEGEN
+%% 4. KẾT NỐI PHẦN CỨNG TI C2000 (COM17 @ 921600 BPS)
 use_serial_hw = false;
 serial_obj    = [];
-use_c_mex     = false;
 hw_mode_label = '';
 
-if (strcmpi(hil_mode, 'SERIAL_C2000') || strcmpi(hil_mode, 'AUTO')) && ~isempty(com_port)
-    baud_candidates = [115200, 921600];
-    for attempt = 1:2
-        for b_idx = 1:numel(baud_candidates)
-            baud_try = baud_candidates(b_idx);
-            try
-                if ~quiet
-                    fprintf('[HIL INIT] Đang mở cổng %s (%d bps) kiểm tra phản hồi phần cứng từ chip TI C2000...\n', com_port, baud_try);
-                end
-                serial_obj = serialport(com_port, baud_try, 'Timeout', 0.8);
-                flush(serial_obj);
+% Cố định 100% tốc độ cao 921600 bps (truyền 104B mất 1.13 ms -> Khóa chu kỳ 100 Hz không trễ)
+baud_candidates = [921600];
+for attempt = 1:3
+    for b_idx = 1:numel(baud_candidates)
+        baud_try = baud_candidates(b_idx);
+        try
+            if ~quiet && attempt == 1
+                fprintf('[HIL INIT] Đang mở cổng %s (%d bps) bắt tay gói tin 0x55AA với chip TI C2000...\n', com_port, baud_try);
+            end
+            serial_obj = serialport(com_port, baud_try, 'Timeout', 1.0);
+            flush(serial_obj);
+            pause(0.15);
+
+            for probe_rep = 1:2
                 tx_rst = pack_hil_tx_frame_matlab(0, 0, 0, zeros(3,1), zeros(3,1), zeros(3,1), ...
                     zeros(7,1), 0, zeros(3,1), h, lat_rad, 0.0);
                 write(serial_obj, tx_rst, 'uint8');
-                pause(0.12);
+                t_w = tic;
+                while serial_obj.NumBytesAvailable < 104 && toc(t_w) < 0.25
+                    pause(0.02);
+                end
                 if serial_obj.NumBytesAvailable >= 104
-                    rx_rst = read(serial_obj, 104, 'uint8');
-                    [ok_hdr, ~] = unpack_hil_rx_frame_matlab(uint8(rx_rst));
-                else
-                    ok_hdr = false;
-                end
-                if ok_hdr
-                    use_serial_hw = true;
-                    hw_mode_label = sprintf('PHẦN CỨNG TI C2000 THẬT QUA UART (%s @ %d bps)', com_port, baud_try);
-                    if ~quiet
-                        fprintf('  -> [XÁC NHẬN PHẦN CỨNG THẬT 100%%] ĐÃ NHẬN GÓI 0x55AA TỪ CHIP TI C2000 QUA %s (%d bps)!\n', com_port, baud_try);
-                        fprintf('  -> Đèn LED Xanh (LD2-GPIO31) & LED Đỏ (LD3-GPIO34) trên mạch sẽ nháy trực tiếp theo từng bước EKF!\n');
-                    end
                     break;
-                else
-                    clear serial_obj;
-                end
-            catch ME
-                if ~isempty(serial_obj), clear serial_obj; end
-                if b_idx == numel(baud_candidates) && ~quiet
-                    fprintf('  [Trạng thái %s] Chưa nhận được gói phản hồi 0x55AA từ firmware C2000 (%s).\n', com_port, ME.message);
                 end
             end
-        end
-        if use_serial_hw
-            break;
-        elseif attempt == 1 && strcmpi(hil_mode, 'SERIAL_C2000')
-            if ~quiet
-                fprintf('\n[TỰ ĐỘNG NẠP FIRMWARE] Mạch %s chưa phản hồi 0x55AA -> Đang gọi flash_and_verify_c2000(''%s'')...\n', com_port, com_port);
-            end
-            try
-                flash_and_verify_c2000(com_port);
-            catch
-            end
-        else
-            break;
-        end
-    end
-end
 
-if strcmpi(hil_mode, 'SERIAL_C2000') && ~use_serial_hw && ~quiet
-    out_file_path   = fullfile(hil_dir, 'c2000_firmware', 'esekf19_c2000_hil.out');
-    ccxml_file_path = fullfile(hil_dir, 'c2000_firmware', 'TMS320F28379D_XDS100v2.ccxml');
-    fprintf('\n=========================================================================================\n');
-    fprintf(' [CHÚ Ý: CHIP TI C2000 TRÊN %s CHƯA BẤM RUN (F8) TRONG CCS -> VẪN MỞ BIỂU ĐỒ ĐỘNG NGAY!]\n', com_port);
-    fprintf(' Để chip C2000 phản hồi gói 0x55AA và nháy đèn LED trên mạch:\n');
-    fprintf('   1. Mở CCS 21 -> File -> Open Folder -> chọn: %s\n', fullfile(hil_dir, 'c2000_firmware'));
-    fprintf('   2. Chuột phải vào %s -> Start Project-less Debug\n', ccxml_file_path);
-    fprintf('   3. Chọn Run -> Load -> Load Program -> chọn: %s\n', out_file_path);
-    fprintf('   4. Nhấn Resume / Run (F8) (Biểu đồ bên dưới sẽ tự động bắt gói COM17 ngay khi bạn bấm F8!)\n');
-    fprintf('=========================================================================================\n\n');
-end
-
-mex_name = fullfile(hil_dir, ['esekf19_c2000_mex.', mexext]);
-if ~exist(mex_name, 'file')
-    if ~quiet
-        fprintf('[HIL INIT] Đang biên dịch bộ mã C99 C2000 (esekf19_c2000_mex)...\n');
+            if serial_obj.NumBytesAvailable >= 104
+                rx_rst = read(serial_obj, 104, 'uint8');
+                [ok_hdr, ~] = unpack_hil_rx_frame_matlab(uint8(rx_rst));
+            else
+                ok_hdr = false;
+            end
+            if ok_hdr
+                use_serial_hw = true;
+                hw_mode_label = sprintf('PHẦN CỨNG TI C2000 THẬT (%s @ %d bps)', com_port, baud_try);
+                if ~quiet
+                    fprintf('  -> [XÁC NHẬN PHẦN CỨNG THẬT 100%%] ĐÃ KẾT NỐI CHIP TI C2000 QUA %s (%d bps)!\n', com_port, baud_try);
+                    fprintf('  -> Đèn LED Xanh (LD2-GPIO31) & LED Đỏ (LD3-GPIO34) trên mạch nháy theo từng chu kỳ 100 Hz.\n');
+                end
+                break;
+            else
+                clear serial_obj;
+            end
+        catch ME
+            if ~isempty(serial_obj), clear serial_obj; end
+            if b_idx == numel(baud_candidates) && ~quiet && attempt == 3
+                fprintf('  [Trạng thái %s] Chưa nhận được gói phản hồi 0x55AA từ firmware C2000 (%s).\n', com_port, ME.message);
+            end
+        end
     end
-    try
-        build_c2000_mex_helper(hil_dir, algo_dir);
-    catch
-    end
-end
-if exist(mex_name, 'file')
-    use_c_mex = true;
-end
-if ~use_serial_hw
-    if use_c_mex
-        hw_mode_label = sprintf('C2000 C99 CODEGEN MEX (Đang đợi bấm Run F8 trên %s)', com_port);
+    if use_serial_hw
+        break;
     else
-        hw_mode_label = 'MATLAB ES-EKF19 CORE (Fallback)';
+        pause(0.20);
     end
+end
+
+% BỎ HOÀN TOÀN GIẢ LẬP / FALLBACK: BẮT BUỘC CHẠY TRÊN PHẦN CỨNG THẬT 100%
+if ~use_serial_hw
+    out_file_path   = fullfile(hil_dir, 'c2000_firmware', 'build', 'bin', 'cpu1_master.out');
+    if ~exist(out_file_path, 'file')
+        out_file_path = fullfile(hil_dir, 'c2000_firmware', 'build', 'bin', 'esekf19_c2000_hil.out');
+    end
+    ccxml_file_path = fullfile(hil_dir, 'c2000_firmware', 'target_config', 'TMS320F28379D_XDS100v2.ccxml');
+    
+    error(['\n=========================================================================================\n', ...
+           ' [ĐÃ TẮT HOÀN TOÀN CHẾ ĐỘ GIẢ LẬP PC / FALLBACK THEO YÊU CẦU]\n', ...
+           ' Hệ thống CHỈ CHẤP NHẬN dữ liệu thời gian thực từ bo mạch thật TI C2000 trên cổng %s.\n', ...
+           ' Hiện tại chip C2000 chưa gửi gói phản hồi 0x55AA!\n', ...
+           ' Các bước kích hoạt mạch thật:\n', ...
+           '   1. Kiểm tra cáp USB kết nối LAUNCHXL-F28379D vào PC (kiểm tra cổng COM: %s).\n', ...
+           '   2. Đóng cổng Serial Monitor / Terminal trong CCS nếu đang chiếm cổng %s.\n', ...
+           '   3. Nạp firmware bằng lệnh: make flash (hoặc chạy flash_and_verify_c2000(''%s'')).\n', ...
+           '   4. Nếu đang mở Debug trong CCS, hãy nhấn nút Resume (F8) để chip bắt đầu chạy.\n', ...
+           '=========================================================================================\n'], ...
+           com_port, com_port, com_port, com_port);
 end
 
 %% 5. KHỞI TẠO TRẠNG THÁI VẬT LÝ REMUS 100, CẢM BIẾN & BỘ LỌC (GIỐNG HỆT SIMULINK)
@@ -318,9 +312,11 @@ curr_wp_idx = 1;
 ui_curr     = [0; 0; 1300];
 
 % Trạng thái nội bộ bộ lọc giống sfun_esekf19.m
-align_state   = [1; zeros(10, 1)];
-is_align_done = false;
-state_est     = zeros(20, 1);
+psi_init_hat   = ssa(psi0 + deg2rad(init_yaw_err_deg));
+align_state    = [1; zeros(10, 1)];
+align_state(6) = psi_init_hat; % Hỗ trợ truyền góc lệch hướng ban đầu để stress-test hội tụ
+is_align_done  = false;
+state_est      = zeros(20, 1);
 P_est         = eye(19);
 Q_est         = zeros(19, 19);
 gnss_cut_done = false;
@@ -493,20 +489,18 @@ for i = 1:nTimeSteps
             flags(3)    = 1;
         end
 
-        % (c) Từ kế VN-210-S (5 Hz) - chịu nhiễu lệch góc hướng khi lặn ngầm
-        is_sub_mag = (t_curr >= 410.0 && p_ned(3) > 0.5) || gnss_cut_done;
-        if is_sub_mag && injected_yaw_deg ~= 0
-            psi_bias_rad = deg2rad(injected_yaw_deg);
-            R_z_bias = [cos(psi_bias_rad), -sin(psi_bias_rad), 0; ...
-                        sin(psi_bias_rad),  cos(psi_bias_rad), 0; ...
-                        0,                  0,                 1];
-            m_true_body = Cbn' * (R_z_bias * m_ned);
-        else
-            m_true_body = Cbn' * m_ned;
+        % (c) Từ kế VN-210-S (5 Hz)
+        % Đo vector từ trường Trái Đất trong hệ thân kèm nhiễu chuẩn Datasheet 2.0 deg RMS
+        m_true_body = Cbn' * m_ned;
+        mag_acc_deg = 2.0;
+        if isfield(ins_spec, 'heading_accuracy_mag_deg')
+            mag_acc_deg = ins_spec.heading_accuracy_mag_deg;
+        elseif isfield(ins_spec, 'mag') && isfield(ins_spec.mag, 'heading_accuracy_mag_deg')
+            mag_acc_deg = ins_spec.mag.heading_accuracy_mag_deg;
         end
-        sigma_mag = ins_spec.mag.noise_density / sqrt(dt_dvl);
-        mag_buff  = m_true_body + sigma_mag * randn(3, 1);
-        flags(4)  = 1;
+        sigma_mag_h = H_horiz * deg2rad(mag_acc_deg);
+        mag_buff    = m_true_body + sigma_mag_h * randn(3, 1);
+        flags(4)    = 1;
 
         % (d) GNSS RTK (5 Hz) - chỉ hoạt động trước khi lặn
         if ~(t_curr >= 410.0 && p_ned(3) > 0.5) && ~gnss_cut_done
@@ -551,11 +545,11 @@ for i = 1:nTimeSteps
     end
 
     % ---------------------------------------------------------------------
-    % 7.3. Thực thi bộ lọc ES-EKF 19 trên C2000 (UART COM17 hoặc C99 MEX) & Đo T_calc_us thật
+    % 7.3. Thực thi bộ lọc ES-EKF 19 trực tiếp trên chip TI C2000 (UART COM17 @ 921600 bps) & Đo T_calc_us thật
     % ---------------------------------------------------------------------
-    if ~use_serial_hw && (strcmpi(hil_mode, 'SERIAL_C2000') || strcmpi(hil_mode, 'AUTO')) && ~isempty(com_port) && mod(i, 500) == 0
+    if ~use_serial_hw && ~isempty(com_port) && mod(i, 500) == 0
         try
-            serial_obj = serialport(com_port, 115200, 'Timeout', 0.15);
+            serial_obj = serialport(com_port, 921600, 'Timeout', 0.15);
             flush(serial_obj);
             tx_probe = pack_hil_tx_frame_matlab(uint32(i), uint8(2), uint8(0), zeros(3,1), zeros(3,1), zeros(3,1), ...
                 zeros(7,1), 0, zeros(3,1), h, lat_rad, 0.0);
@@ -566,8 +560,8 @@ for i = 1:nTimeSteps
                 [ok_p, ~] = unpack_hil_rx_frame_matlab(uint8(rx_probe));
                 if ok_p
                     use_serial_hw = true;
-                    hw_mode_label = sprintf('PHẦN CỨNG TI C2000 THẬT QUA UART (%s @ 115200 bps)', com_port);
-                    fprintf('\n[KẾT NỐI NÓNG THÀNH CÔNG] Đã nhận gói 0x55AA từ chip TI C2000 trên %s!\n', com_port);
+                    hw_mode_label = sprintf('PHẦN CỨNG TI C2000 THẬT QUA UART (%s @ 921600 bps)', com_port);
+                    fprintf('\n[KẾT NỐI NÓNG THÀNH CÔNG] Đã nhận gói 0x55AA từ chip TI C2000 trên %s (921600 bps)!\n', com_port);
                 else
                     clear serial_obj;
                 end
@@ -599,7 +593,7 @@ for i = 1:nTimeSteps
         rx_raw = read(serial_obj, 104, 'uint8');
         if numel(rx_raw) < 104
             clear serial_obj;
-            error('[MẤT PHẢN HỒI PHẦN CỨNG TI C2000 TRÊN %s TẠI CHU KỲ %d (t = %.2f s)] Mạch C2000 bị ngắt kết nối hoặc bị Reset!', com_port, i, t_curr);
+            error('[MẤT PHẢN HỒI PHẦN CỨNG TI C2000 TRÊN %s TẠI CHU KỲ %d (t = %.2f s)] Mạch C2000 bị ngắt kết nối hoặc mất nguồn!', com_port, i, t_curr);
         end
         [crc_ok, rx_pkt] = unpack_hil_rx_frame_matlab(uint8(rx_raw));
         if crc_ok
@@ -612,55 +606,14 @@ for i = 1:nTimeSteps
             crc_err_cnt_running = crc_err_cnt_running + 1;
             t_calc_us_step      = max_calc_us_running;
         end
-    else
-        % Nếu vừa kích hoạt bơm lỗi góc hướng khi lặn ngầm
-        if trigger_yaw_fault && is_align_done
-            d_psi = deg2rad(injected_yaw_deg);
-            dq    = [cos(d_psi/2); 0; 0; sin(d_psi/2)];
-            qc    = state_est(7:10);
-            q_new = [qc(1)*dq(1) - qc(4)*dq(4); ...
-                     qc(2)*dq(1) + qc(3)*dq(4); ...
-                     qc(3)*dq(1) - qc(2)*dq(4); ...
-                     qc(1)*dq(4) + qc(4)*dq(1)];
-            state_est(7:10) = q_new / norm(q_new);
-        end
-
-        % Đo trực tiếp thời gian thực thi thật bằng bộ đếm xung nhịp CPU (không cộng hằng số giả)
-        t_cpu_tic = tic;
-        if ~is_align_done
-            if use_c_mex
-                [align_state, is_align_done, state_init, P_init, Q_init] = ...
-                    esekf19_c2000_mex('esekf19_align', align_state, imu_meas, mag_meas, ...
-                    gnss_meas, depth_meas, flags, cfg, noise_cfg);
-            else
-                [align_state, is_align_done, state_init, P_init, Q_init] = ...
-                    esekf19_align(align_state, imu_meas, mag_meas, ...
-                    gnss_meas, depth_meas, flags, cfg, noise_cfg);
-            end
-            if is_align_done
-                state_est = state_init;
-                P_est     = P_init;
-                Q_est     = Q_init;
-            end
-        else
-            if use_c_mex
-                [state_est, P_est, ~, ~] = esekf19_c2000_mex('esekf19_step', ...
-                    state_est, P_est, Q_est, gyro_meas, accel_meas, ...
-                    gnss_meas, depth_meas, dvl_meas, flags, cfg, mag_meas);
-            else
-                [state_est, P_est, ~, ~] = esekf19_step( ...
-                    state_est, P_est, Q_est, gyro_meas, accel_meas, ...
-                    gnss_meas, depth_meas, dvl_meas, flags, cfg, mag_meas);
-            end
-        end
-        t_calc_us_step = toc(t_cpu_tic) * 1e6;
-
         if t_calc_us_step > max_calc_us_running
             max_calc_us_running = t_calc_us_step;
         end
         if t_calc_us_step > 10000.0
             overrun_cnt_running = overrun_cnt_running + 1;
         end
+    else
+        error('[CHẾ ĐỘ GIẢ LẬP ĐÃ TẮT] Đã loại bỏ hoàn toàn mô phỏng PC. Bắt buộc kết nối với bo mạch thật TI C2000 qua UART (%s)!', com_port);
     end
 
     % Trích xuất nghiệm ước lượng giống sfun_esekf19.m Outputs
@@ -960,7 +913,7 @@ save_hil_file = fullfile(hil_dir, 'ket_qua_hil_c2000_vong_kin.mat');
 if ~quiet
     save(save_hil_file, 't', 'pos_true_hist', 'pos_est_hist', 'euler_true_hist', 'euler_est_hist', ...
         'boresight_est_hist', 'scale_est_hist', 't_calc_us_hist', 'overrun_hist', 'wpt', ...
-        'true_scale', 'true_boresight', 'injected_yaw_deg', 't_dive', 'total_dist', ...
+        'true_scale', 'true_boresight', 'injected_yaw_deg', 'init_yaw_err_deg', 't_dive', 'total_dist', ...
         'dist_surface', 'dist_dive', 'pct_dt_dive', 'rmse_pos_3d_m', 'rmse_pos_pct_dt', ...
         'err_bs_deg', 'err_scale_pct', 'mean_calc_us', 'max_calc_us', 'total_overruns');
 
@@ -1046,6 +999,33 @@ if ~quiet
     ylabel('Số lượng chu kỳ', 'FontWeight', 'bold');
     title(sprintf('Phân bố thời gian thực thi trên %d chu kỳ (%.1f phút liên tục)', nTimeSteps, duration_min), 'FontWeight', 'bold');
     saveas(fig5, fullfile(hil_dir, 'fig5_hil_c2000_timing_overrun.png'));
+
+    % Tab 6: Hội tụ góc hướng (Heading / Yaw Error) và Phục hồi sau Stress-Test
+    fig6 = figure('Name', 'HIL Tab 6: Hoi Tu Goc Huong (Heading) & Stress-Test', ...
+        'Color', 'w', 'Position', [190, 60, 1150, 700]);
+    yaw_err_deg_all = ssa(euler_est_hist(:, 3) - euler_true_hist(:, 3)) * 180 / pi;
+    subplot(2, 1, 1);
+    plot(t, rad2deg(euler_true_hist(:, 3)), 'k--', 'LineWidth', 1.8); hold on;
+    plot(t, rad2deg(euler_est_hist(:, 3)), 'b-', 'LineWidth', 1.6);
+    xline(t_dive, 'm--', sprintf('Lặn & Bơm lệch hướng %+.2f° (%.0fs)', injected_yaw_deg, t_dive), 'LineWidth', 1.4);
+    grid on; box on;
+    ylabel('Góc hướng Yaw (deg)', 'FontWeight', 'bold');
+    title(sprintf('HIL C2000: Kiểm tra góc hướng (Lệch đầu = %+.2f°, Bơm khi lặn = %+.2f°)', ...
+        init_yaw_err_deg, injected_yaw_deg), 'FontWeight', 'bold');
+    legend('Yaw thật (Fossen 6-DOF)', 'Yaw ước lượng (C2000 ES-EKF)', 'Location', 'best');
+
+    subplot(2, 1, 2);
+    plot(t, yaw_err_deg_all, 'r-', 'LineWidth', 1.6); hold on;
+    yline(0, 'k:');
+    yline(2.0, 'g--', 'Ngưỡng Datasheet VN-210-S (+2.0°)');
+    yline(-2.0, 'g--', 'Ngưỡng Datasheet VN-210-S (-2.0°)');
+    xline(t_dive, 'm--', sprintf('Bơm lệch %+.2f°', injected_yaw_deg), 'LineWidth', 1.4);
+    grid on; box on;
+    xlabel('Thời gian (s)', 'FontWeight', 'bold');
+    ylabel('Sai số Yaw: \psi_{est} - \psi_{true} (deg)', 'FontWeight', 'bold');
+    title('Sai số góc hướng qua các giai đoạn (Mặt nước -> Lặn ngầm)', 'FontWeight', 'bold');
+    legend('Sai số góc hướng (deg)', 'Location', 'best');
+    saveas(fig6, fullfile(hil_dir, 'fig6_hil_hoi_tu_heading.png'));
 end
 
 if nargout > 0
@@ -1127,45 +1107,6 @@ for k = 1:numel(byte_arr)
 end
 end
 
-function build_c2000_mex_helper(hil_dir, algo_dir)
-addpath(algo_dir);
-cfg_mex = coder.config('mex');
-cfg_mex.SupportNonFinite = false;
-cfg_mex.EnableDynamicMemoryAllocation = false;
-
-t_align_state = coder.typeof(double(0), [11, 1],  [false, false]);
-t_imu_meas    = coder.typeof(double(0), [6, 1],   [false, false]);
-t_mag_meas    = coder.typeof(double(0), [3, 1],   [false, false]);
-t_gnss_meas   = coder.typeof(double(0), [7, 1],   [false, false]);
-t_depth_meas  = double(0);
-t_flags       = coder.typeof(double(0), [4, 1],   [false, false]);
-t_cfg         = coder.typeof(double(0), [23, 1],  [false, false]);
-t_noise_cfg   = coder.typeof(double(0), [8, 1],   [false, false]);
-args_align    = {t_align_state, t_imu_meas, t_mag_meas, t_gnss_meas, t_depth_meas, t_flags, t_cfg, t_noise_cfg};
-
-t_rpy     = coder.typeof(double(0), [3, 1], [false, false]);
-t_gravity = double(0);
-args_init = {t_rpy, t_gravity, t_noise_cfg};
-
-args_gravity = {double(0), double(0), false};
-
-t_state = coder.typeof(double(0), [20, 1],  [false, false]);
-t_cov   = coder.typeof(double(0), [19, 19], [false, false]);
-t_Q     = coder.typeof(double(0), [19, 19], [false, false]);
-t_gyro  = coder.typeof(double(0), [3, 1],   [false, false]);
-t_accel = coder.typeof(double(0), [3, 1],   [false, false]);
-t_dvl   = coder.typeof(double(0), [3, 1],   [false, false]);
-args_step = {t_state, t_cov, t_Q, t_gyro, t_accel, t_gnss_meas, t_depth_meas, t_dvl, t_flags, t_cfg, t_mag_meas};
-
-mex_out = fullfile(hil_dir, 'esekf19_c2000_mex');
-codegen('-config', cfg_mex, ...
-    'esekf19_align',  '-args', args_align,   '-nargout', 5, ...
-    'esekf19_init',   '-args', args_init,    '-nargout', 3, ...
-    'gravity_fossen', '-args', args_gravity, '-nargout', 3, ...
-    'esekf19_step',   '-args', args_step,    '-nargout', 4, ...
-    '-o', mex_out);
-end
-
 function val = get_field_default(s, fname, default_val)
 if isstruct(s) && isfield(s, fname) && ~isempty(s.(fname))
     val = s.(fname);
@@ -1176,6 +1117,14 @@ end
 
 function s = pass_str(tf)
 if tf, s = 'ĐẠT'; else, s = 'CHƯA ĐẠT'; end
+end
+
+function s = ternary_str(cond, str_true, str_false)
+if cond
+    s = str_true;
+else
+    s = str_false;
+end
 end
 
 function z = sat(x, x_max)

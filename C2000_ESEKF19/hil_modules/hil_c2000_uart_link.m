@@ -64,7 +64,6 @@ link_state.com_port            = com_port;
 link_state.use_serial_hw       = false;
 link_state.serial_obj          = [];
 link_state.baud_rate           = 0;
-link_state.use_c_mex           = false;
 link_state.hw_mode_label       = '';
 link_state.active_core_id      = 0;
 link_state.align_state         = [1; zeros(10, 1)];
@@ -76,8 +75,8 @@ link_state.max_calc_us_running = 0.0;
 link_state.overrun_cnt_running = uint32(0);
 link_state.crc_err_cnt_running = uint16(0);
 
-if (strcmpi(hil_mode, 'SERIAL_C2000') || strcmpi(hil_mode, 'AUTO')) && ~isempty(com_port)
-    % Ưu tiên tốc độ 921600 bps (truyền 104B mất 1.12 ms -> không lệch Hz ở 100 Hz)
+if ~isempty(com_port)
+    % Ưu tiên tốc độ cao 921600 bps (truyền 104B mất 1.13 ms -> Khóa 100 Hz không trễ)
     baud_candidates = [921600, 115200];
     for attempt = 1:2
         for b_idx = 1:numel(baud_candidates)
@@ -143,30 +142,30 @@ if (strcmpi(hil_mode, 'SERIAL_C2000') || strcmpi(hil_mode, 'AUTO')) && ~isempty(
     end
 end
 
-% NẾU NGƯỜI DÙNG YÊU CẦU RÕ RÀNG 'SERIAL_C2000': CẤM TUYỆT ĐỐI GIẢ LẬP BẰNG C-MEX TRÊN PC!
-if strcmpi(hil_mode, 'SERIAL_C2000') && ~link_state.use_serial_hw
-    out_cpu1  = fullfile(hil_dir, 'c2000_firmware', 'esekf19_c2000_hil.out');
-    out_cpu2  = fullfile(hil_dir, 'c2000_firmware', 'esekf19_c2000_cpu2.out');
-    ccxml_f   = fullfile(hil_dir, 'c2000_firmware', 'TMS320F28379D_XDS100v2.ccxml');
-    error(['[CHẶN FALLBACK GIẢ LẬP THEO YÊU CẦU] Bạn đã chọn chế độ ''SERIAL_C2000'' trên cổng %s, ', ...
-           'nhưng chip TI C2000 chưa phản hồi gói phần cứng 0x55AA!\n', ...
-           'Hệ thống TUYỆT ĐỐI KHÔNG tự ý lấy dữ liệu C-MEX trên PC để vẽ đồ thị.\n', ...
-           'Hãy kiểm tra:\n', ...
-           '  1. Đóng Serial Monitor / Terminal trong CCS nếu đang chiếm cổng %s.\n', ...
-           '  2. Nếu đang mở Debug trong CCS 21 (%s):\n', ...
-           '     - Nạp %s vào C28xx_CPU1 và nhấn Resume (F8)\n', ...
-           '     - (Tùy chọn Dual-Core) Nạp %s vào C28xx_CPU2 và nhấn Resume (F8)\n', ...
-           '  3. Hoặc chạy lệnh: flash_and_verify_c2000(''%s'') trên MATLAB.'], ...
-           com_port, com_port, ccxml_f, out_cpu1, out_cpu2, com_port);
-end
-
-% Chỉ khi chạy chế độ 'AUTO' hoặc 'MEX' (không ép 'SERIAL_C2000') mới dùng C-MEX
-mex_name = fullfile(hil_dir, ['esekf19_c2000_mex.', mexext]);
-if exist(mex_name, 'file')
-    link_state.use_c_mex     = true;
-    link_state.hw_mode_label = 'CHẾ ĐỘ MÔ PHỎNG PC C99 CODEGEN MEX (Không kết nối C2000)';
-else
-    link_state.hw_mode_label = 'CHẾ ĐỘ MÔ PHỎNG MATLAB ES-EKF19 CORE (Không kết nối C2000)';
+% BỎ HOÀN TOÀN GIẢ LẬP THEO YÊU CẦU: BẮT BUỘC KẾT NỐI VỚI BO MẠCH THẬT TI C2000 QUA UART
+if ~link_state.use_serial_hw
+    out_cpu1  = fullfile(hil_dir, 'c2000_firmware', 'build', 'bin', 'cpu1_master.out');
+    if ~exist(out_cpu1, 'file')
+        out_cpu1 = fullfile(hil_dir, 'c2000_firmware', 'build', 'bin', 'esekf19_c2000_hil.out');
+    end
+    out_cpu2  = fullfile(hil_dir, 'c2000_firmware', 'build', 'bin', 'cpu2_esekf.out');
+    if ~exist(out_cpu2, 'file')
+        out_cpu2 = fullfile(hil_dir, 'c2000_firmware', 'build', 'bin', 'esekf19_c2000_cpu2.out');
+    end
+    ccxml_f   = fullfile(hil_dir, 'c2000_firmware', 'target_config', 'TMS320F28379D_XDS100v2.ccxml');
+    error(['\n=========================================================================================\n', ...
+           ' [ĐÃ TẮT HOÀN TOÀN CHẾ ĐỘ GIẢ LẬP / FALLBACK THEO YÊU CẦU]\n', ...
+           ' Hệ thống CHỈ CHẤP NHẬN dữ liệu thời gian thực từ bo mạch thật TI C2000 trên cổng %s.\n', ...
+           ' Hiện tại chip TI C2000 chưa phản hồi gói phần cứng 0x55AA!\n', ...
+           ' Hướng dẫn kích hoạt mạch thật:\n', ...
+           '   1. Kiểm tra cáp USB kết nối LAUNCHXL-F28379D vào PC (kiểm tra cổng COM: %s).\n', ...
+           '   2. Đóng cổng Serial Monitor / Terminal trong Code Composer Studio nếu đang mở.\n', ...
+           '   3. Nạp firmware bằng lệnh CMD:\n', ...
+           '        cd C2000_ESEKF19\\c2000_firmware && make flash\n', ...
+           '      Hoặc chạy trên MATLAB: flash_and_verify_c2000(''%s'')\n', ...
+           '   4. Nếu đang mở Debug trong CCS, hãy nhấn nút Resume (F8) để chip chạy.\n', ...
+           '=========================================================================================\n'], ...
+           com_port, com_port, com_port);
 end
 end
 
@@ -231,51 +230,7 @@ if link_state.use_serial_hw
         t_calc_us_step                 = link_state.max_calc_us_running;
     end
 else
-    if trigger_yaw_fault && link_state.is_align_done
-        d_psi = deg2rad(prm.injected_yaw_deg);
-        dq    = [cos(d_psi/2); 0; 0; sin(d_psi/2)];
-        qc    = link_state.state_est(7:10);
-        q_new = [qc(1)*dq(1) - qc(4)*dq(4); ...
-                 qc(2)*dq(1) + qc(3)*dq(4); ...
-                 qc(3)*dq(1) - qc(2)*dq(4); ...
-                 qc(1)*dq(4) + qc(4)*dq(1)];
-        link_state.state_est(7:10) = q_new / norm(q_new);
-    end
-
-    t_cpu_tic = tic;
-    if ~link_state.is_align_done
-        if link_state.use_c_mex
-            [link_state.align_state, link_state.is_align_done, state_init, P_init, Q_init] = ...
-                esekf19_c2000_mex('esekf19_align', link_state.align_state, imu_meas, mag_meas, ...
-                gnss_meas, depth_meas, flags, cfg, prm.noise_cfg);
-        else
-            [link_state.align_state, link_state.is_align_done, state_init, P_init, Q_init] = ...
-                esekf19_align(link_state.align_state, imu_meas, mag_meas, ...
-                gnss_meas, depth_meas, flags, cfg, prm.noise_cfg);
-        end
-        if link_state.is_align_done
-            link_state.state_est = state_init;
-            link_state.P_est     = P_init;
-            link_state.Q_est     = Q_init;
-        end
-    else
-        if link_state.use_c_mex
-            [link_state.state_est, link_state.P_est, ~, ~] = esekf19_c2000_mex('esekf19_step', ...
-                link_state.state_est, link_state.P_est, link_state.Q_est, gyro_meas, accel_meas, ...
-                gnss_meas, depth_meas, dvl_meas, flags, cfg, mag_meas);
-        else
-            [link_state.state_est, link_state.P_est, ~, ~] = esekf19_step( ...
-                link_state.state_est, link_state.P_est, link_state.Q_est, gyro_meas, accel_meas, ...
-                gnss_meas, depth_meas, dvl_meas, flags, cfg, mag_meas);
-        end
-    end
-    t_calc_us_step = toc(t_cpu_tic) * 1e6;
-    if t_calc_us_step > link_state.max_calc_us_running
-        link_state.max_calc_us_running = t_calc_us_step;
-    end
-    if t_calc_us_step > 10000.0
-        link_state.overrun_cnt_running = link_state.overrun_cnt_running + 1;
-    end
+    error('[CHẾ ĐỘ GIẢ LẬP ĐÃ TẮT] Đã loại bỏ hoàn toàn mô phỏng PC. Bắt buộc có kết nối UART phần cứng thật với TI C2000!');
 end
 
 nav_out = struct();

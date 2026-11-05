@@ -33,7 +33,7 @@ void c2000_scia_lock_baud(void)
 
 void c2000_scia_init(void)
 {
-    s_baud_locked    = 0U;
+    s_baud_locked    = 1U; /* Cố định 100% tốc độ cao 921600 bps theo quy định dự án */
     s_unsync_counter = 0U;
 #ifdef __TMS320C28XX__
     EALLOW;
@@ -51,21 +51,16 @@ void c2000_scia_init(void)
     EDIS;
 
     HWREG16(SCIA_SCICCR) = 0x0007U; /* 1 stop bit, No parity, 8-bit char */
-    /* Khởi tạo mặc định ở tốc độ cao 921600 bps (BRR = 26) để khóa 100.0 Hz không trễ */
+    /* Khởi tạo cố định ở tốc độ cao 921600 bps (BRR = 26) để truyền 104B chỉ mất 1.12 ms */
     c2000_scia_set_brr(C2000_SCIA_BRR_921600);
 #endif
 }
 
 static void c2000_scia_toggle_autobaud_if_unlocked(void)
 {
-    if (s_baud_locked == 0U) {
-        if (s_current_brr == C2000_SCIA_BRR_921600) {
-            c2000_scia_set_brr(C2000_SCIA_BRR_115200);
-        } else {
-            c2000_scia_set_brr(C2000_SCIA_BRR_921600);
-        }
-        s_unsync_counter = 0U;
-    }
+    /* Không đổi baudrate: Luôn giữ cố định 921600 bps */
+    s_current_brr    = C2000_SCIA_BRR_921600;
+    s_unsync_counter = 0U;
 }
 
 uint16_t c2000_scia_read_byte(void)

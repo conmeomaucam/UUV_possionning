@@ -19,5 +19,9 @@ Desktop.ini
 *.pp
 *.lock
 .theia/
+.vscode/
 ccs2101/
 MathWorks/
+Microsoft/
+
+

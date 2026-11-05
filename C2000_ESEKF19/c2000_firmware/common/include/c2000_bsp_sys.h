@@ -33,6 +33,13 @@ void c2000_bsp_led_step_complete(uint32_t step_idx);
 /* Nháy đèn LED báo hiệu khởi động Firmware thành công */
 void c2000_bsp_blink_startup_leds(uint16_t toggle_count);
 
+/* Sao chép toàn bộ section .TI.ramfunc từ Flash (LOAD) sang RAM (RUN).
+ * BẮT BUỘC gọi đầu tiên trong main() trước mọi hàm nằm trong .TI.ramfunc. */
+void c2000_bsp_copy_ramfuncs(void);
+
+/* Cấu hình Flash: RWAIT = 3 @ 200 MHz, bật Prefetch + Data Cache (chạy từ RAM). */
+void c2000_bsp_init_flash(void);
+
 #ifdef __cplusplus
 }
 #endif

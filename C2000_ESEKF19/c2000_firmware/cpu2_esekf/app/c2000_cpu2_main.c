@@ -21,6 +21,11 @@
 
 int main(void)
 {
+    /* 0. Sao chép toàn bộ thuật toán ES-EKF (.TI.ramfunc) từ Flash sang RAM GS (0 wait-state)
+     *    và cấu hình Flash riêng của CPU2: RWAIT=3 + Prefetch + Cache */
+    c2000_bsp_copy_ramfuncs();
+    c2000_bsp_init_flash();
+
     /* 1. Khởi tạo Watchdog và bộ đếm thời gian thực CpuTimer0 (200 MHz) trên Nhân 2 (CPU2) */
     c2000_bsp_init_cpu2();
 

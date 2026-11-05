@@ -146,6 +146,16 @@
 #define SHM_GS0_CPU1_TO_CPU2_BASE       0x00013E00UL  /* Shared Window at top of GS7 (Master: CPU1) */
 #define SHM_GS1_CPU2_TO_CPU1_BASE       0x0001BE00UL  /* Shared Window at top of GS15 (Master: CPU2) */
 
+/* 10. Flash Controller (Mỗi CPU có bộ điều khiển Flash riêng tại cùng địa chỉ - f2837xd_flash_ctrl_regs.xml)
+ *     Sau Reset: RWAIT = 15 chu kỳ chờ, Prefetch + Data Cache TẮT -> chạy code từ Flash chậm ~10 lần!
+ *     Ở SYSCLK 200 MHz, TI yêu cầu tối thiểu RWAIT = 3 (datasheet SPRS880). */
+#define FLASH_FRDCNTL_ADDR              0x0005F800UL  /* RWAIT bits 11:8 */
+#define FLASH_FBAC_ADDR                 0x0005F81EUL  /* VREADST bits 7:0 */
+#define FLASH_FBFALLBACK_ADDR           0x0005F820UL  /* BNKPWR0 bits 1:0 */
+#define FLASH_FPAC1_ADDR                0x0005F824UL  /* PMPPWR bit 0 */
+#define FLASH_FRD_INTF_CTRL_ADDR        0x0005F980UL  /* PREFETCH_EN bit 0, DATA_CACHE_EN bit 1 */
+#define FLASH_ECC_ENABLE_ADDR           0x0005FB00UL  /* ENABLE bits 3:0 (0xA = bật ECC) */
+
 #endif /* __TMS320C28XX__ */
 
 #endif /* C2000_HW_REGS_H */

@@ -59,8 +59,14 @@ void c2000_hil_process_step(const HIL_TxPacket_t *in_pkt, HIL_RxPacket_t *out_pk
 #ifdef __TMS320C28XX__
 int main(void)
 {
+    /* 0. Sao chép .TI.ramfunc Flash -> RAM (phải làm trước mọi hàm chạy từ RAM) */
+    c2000_bsp_copy_ramfuncs();
+
     /* 1. Khởi tạo xung nhịp PLL 200 MHz, CpuTimer0 và GPIO LED trên CPU1 */
     c2000_bsp_init_cpu1();
+
+    /* 1b. Flash CPU1: RWAIT=3 + Prefetch + Cache (mặc định sau reset là 15 wait-state, cực chậm) */
+    c2000_bsp_init_flash();
 
     /* 2. Khởi tạo vùng nhớ CPU1<->CLA1 Message RAM cho tầng tiền xử lý cảm biến */
     c2000_cla_preproc_init();

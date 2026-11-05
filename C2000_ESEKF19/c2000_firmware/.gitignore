@@ -1,0 +1,8 @@
+# Ignore all build output artifacts
+build/
+*.obj
+*.pp
+*.lock
+*.out
+*.map
+ccs2101/

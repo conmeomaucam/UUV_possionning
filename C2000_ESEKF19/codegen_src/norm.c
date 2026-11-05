@@ -19,13 +19,13 @@ double b_norm(const double x[4])
   double scale;
   double t;
   double y;
-  scale = 3.312168642111238E-170;
+  scale = 1.29246971E-26 /* realmin(single) scale: an toan cho double 32-bit (C2000 COFF) */;
   absxk = fabs(x[0]);
-  if (absxk > 3.312168642111238E-170) {
+  if (absxk > 1.29246971E-26 /* realmin(single) scale: an toan cho double 32-bit (C2000 COFF) */) {
     y = 1.0;
     scale = absxk;
   } else {
-    t = absxk / 3.312168642111238E-170;
+    t = absxk / 1.29246971E-26 /* realmin(single) scale: an toan cho double 32-bit (C2000 COFF) */;
     y = t * t;
   }
   absxk = fabs(x[1]);
@@ -64,13 +64,13 @@ double c_norm(const double x[3])
   double scale;
   double t;
   double y;
-  scale = 3.312168642111238E-170;
+  scale = 1.29246971E-26 /* realmin(single) scale: an toan cho double 32-bit (C2000 COFF) */;
   absxk = fabs(x[0]);
-  if (absxk > 3.312168642111238E-170) {
+  if (absxk > 1.29246971E-26 /* realmin(single) scale: an toan cho double 32-bit (C2000 COFF) */) {
     y = 1.0;
     scale = absxk;
   } else {
-    t = absxk / 3.312168642111238E-170;
+    t = absxk / 1.29246971E-26 /* realmin(single) scale: an toan cho double 32-bit (C2000 COFF) */;
     y = t * t;
   }
   absxk = fabs(x[1]);

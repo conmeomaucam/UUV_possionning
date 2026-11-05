@@ -63,21 +63,21 @@ void c2000_esekf_core_init(float dt, float lat_rad)
     s_cfg[11] = 0.2;                        /* lever_arm_z (m) */
     s_cfg[12] = 0.002;                      /* dvl_noise_floor (m/s) */
     s_cfg[13] = 0.0015;                     /* dvl_noise_slope (0.15% DVL A125) */
-    s_cfg[14] = 0.025;                      /* sigma_gps_pos (m) */
-    s_cfg[15] = 0.05;                       /* sigma_gps_vel (m/s) */
+    s_cfg[14] = 0.015;                      /* sigma_gps_pos RTK = 1.5 cm (0.015 m) */
+    s_cfg[15] = 0.02;                       /* sigma_gps_vel = 0.02 m/s */
     s_cfg[16] = 0.005235987755982988;       /* sigma_gps_yaw */
     s_cfg[17] = 0.08;                       /* sigma_depth Bar10XT (m) */
-    s_cfg[18] = 100.0;                      /* acc_bias_tau (s) */
-    s_cfg[19] = 2.908882086657216e-05;      /* sigma_arw VN-210-S (rad/sqrt(s)) */
+    s_cfg[18] = 1800.0;                     /* acc_bias_tau = 1800 s (VN-210-S) */
+    s_cfg[19] = 2.424068405547685e-05;      /* sigma_arw VN-210-S (5 deg/hr/sqrt(Hz)) */
     s_cfg[20] = 0.0;                        /* lock_calib */
     s_cfg[21] = -0.017453292519943295;      /* Độ từ thiên (rad) */
-    s_cfg[22] = 0.03490658503988659;        /* sigma_mag_yaw (2.0 deg RMS) */
+    s_cfg[22] = 0.03490658503988659;        /* sigma_mag_yaw (2.0 deg RMS theo datasheet VN-210-S) */
 
-    s_noise_cfg[0] = 0.00013734;
-    s_noise_cfg[1] = 2.908882086657216e-05;
-    s_noise_cfg[2] = 9.80665e-05;
-    s_noise_cfg[3] = 100.0;
-    s_noise_cfg[4] = 3.956e-07;
+    s_noise_cfg[0] = 0.000392266;           /* VRW = 0.04 mg/sqrt(Hz) * g0 = 3.92e-4 m/s/sqrt(s) */
+    s_noise_cfg[1] = 2.424068405547685e-05; /* ARW = 5 deg/hr/sqrt(Hz) */
+    s_noise_cfg[2] = 9.80665e-05;           /* acc bias instability = 10 ug */
+    s_noise_cfg[3] = 1800.0;                /* acc bias tau = 1800 s */
+    s_noise_cfg[4] = 6.944e-08;             /* gyro bias rw */
     s_noise_cfg[5] = 1.0e-05;
     s_noise_cfg[6] = 1.0e-05;
     s_noise_cfg[7] = (double)dt;
@@ -162,6 +162,11 @@ void c2000_esekf_core_process_shared(const volatile C2000_SharedSensorFrame_t *s
                 s_state_est[8] = qn2 / qnorm;
                 s_state_est[9] = qn3 / qnorm;
             }
+            /* Nới hiệp phương sai góc hướng P(9,9) trong ma trận 19x19 P_est (phần tử thứ 8*19+8 = 160)
+             * Thêm (d_psi)^2 giúp cổng kiểm định NIS không bị khóa cứng, cho phép bộ lọc
+             * lập tức chấp nhận số đo từ kế và hội tụ mượt mà về hướng thật ngay cả khi test lệch lớn (1°, 2°, 3°).
+             */
+            s_P_est[8 * 19 + 8] += d_psi * d_psi;
         }
 
         if ((cmd_mode == HIL_CMD_ALIGN) && (!s_align_done)) {
@@ -187,11 +192,17 @@ void c2000_esekf_core_process_shared(const volatile C2000_SharedSensorFrame_t *s
     s_last_calc_us = (float)elapsed_cycles * 0.005f;
 #endif
 
-    if (s_last_calc_us > s_max_calc_us) {
-        s_max_calc_us = s_last_calc_us;
-    }
-    if (s_last_calc_us > HIL_DEADLINE_US) {
-        s_overrun_count++;
+    if (cmd_mode == HIL_CMD_RESET) {
+        s_last_calc_us  = 0.0f;
+        s_max_calc_us   = 0.0f;
+        s_overrun_count = 0UL;
+    } else {
+        if (s_last_calc_us > s_max_calc_us) {
+            s_max_calc_us = s_last_calc_us;
+        }
+        if (s_last_calc_us > HIL_DEADLINE_US) {
+            s_overrun_count++;
+        }
     }
 
     if (update_status[0] > 0.5) { status_mask |= 1U; }

@@ -95,9 +95,9 @@ s.acc.bias_tau     = 1800.0;                     % Thời hằng Gauss-Markov: 3
 s.acc.bias_rw      = s.acc.bias_instab * sqrt(2 / s.acc.bias_tau);
 s.acc.dai_do       = 15 * g0;                    % Dải đo tiêu chuẩn: +-15 g (147.15 m/s^2)
 
-% Bộ thu GNSS Đa băng tần (Single-Antenna GNSS Receiver)
-s.gnss.pos_h       = 0.6;                        % Horizontal Accuracy: 0.6 m RMS (SBAS standard)
-s.gnss.pos_v       = 0.8;                        % Vertical Accuracy: 0.8 m RMS
+% Bộ thu GNSS Đa băng tần RTK (Single-Antenna RTK GNSS Receiver)
+s.gnss.pos_h       = 0.015;                      % Horizontal Accuracy RTK: 1 cm + 1 ppm CEP (~0.015 m RMS)
+s.gnss.pos_v       = 0.020;                      % Vertical Accuracy RTK: ~0.020 m RMS
 s.gnss.vel         = 0.02;                       % Velocity Accuracy: 0.02 m/s
 s.gnss.heading     = 0.075 * d2r;                % Dynamic Heading: 0.075 deg khi có chuyển động
 s.gnss.rate_hz     = 5;                          % Tần số cập nhật đo đạc vệ tinh thực tế: 5 Hz
@@ -124,6 +124,7 @@ s.mag.field_total   = 0.45;                      % Cường độ tổng F (Gaus
 s.mag.inclination   = 32.0 * d2r;                % Độ từ khuynh I (rad), dương = chỉ xuống
 s.mag.declination   = -1.0 * d2r;                % Độ từ thiên D (rad), dương = lệch Đông
 s.heading_accuracy_mag_deg = 2.0;                % Cấu hình bộ lọc theo đúng chuẩn datasheet: 2.0 deg RMS
+s.mag.heading_accuracy_mag_deg = 2.0;
 
 % ── B. THÔNG SỐ CHI TIẾT THEO DATASHEET PHẦN CỨNG ───────────────────
 % Kích thước, khối lượng, điện năng (SWaP)
@@ -410,10 +411,11 @@ m_ned = [H_horiz * cos(D); ...              % Bắc
 % 2. Chiếu sang hệ thân theo tư thế thật
 m_true_body = Cbn_true' * m_ned;
 
-% 3. Cảm biến từ kế sau hiệu chuẩn HSI chuẩn trên thân tàu REMUS 100
-% Đã triệt tiêu từ mềm (soft-iron), từ cứng (hard-iron) và bù trừ dòng điện motor
-% Chỉ còn thành phần đo hình chiếu từ trường Trái Đất kết hợp nhiễu trắng ngẫu nhiên theo Datasheet
-sigma_mag = spec.mag.noise_density / sqrt(dt);
+% 3. Cảm biến từ kế mô phỏng theo chuẩn Datasheet VN-210-S (2.0 deg RMS heading error)
+% Để sai số đo góc hướng đạt đúng 2.0 deg RMS (0.0349 rad) theo chuẩn kỹ thuật VN-210-S,
+% độ lệch chuẩn nhiễu ngang hiệu dụng trên mặt phẳng là:
+% sigma_mag = H_horiz * deg2rad(spec.heading_accuracy_mag_deg)
+sigma_mag = H_horiz * deg2rad(spec.heading_accuracy_mag_deg);
 w_mag = sigma_mag * randn(stream, 3, 1);
 
 m_body = m_true_body + w_mag;

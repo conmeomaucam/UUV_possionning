@@ -5,6 +5,7 @@
  * trên vi điều khiển Dual-Core DSP TI C2000 (TMS320F28379D).
  */
 
+#include <string.h>
 #include "c2000_bsp_sys.h"
 
 #ifdef __TMS320C28XX__
@@ -14,7 +15,49 @@ static void c2000_bsp_delay_loops(volatile uint32_t loops)
         loops--;
     }
 }
+
+/* Ký hiệu do Linker sinh ra cho section .TI.ramfunc (xem file .cmd của từng nhân) */
+extern uint16_t RamfuncsLoadStart;
+extern uint16_t RamfuncsLoadSize;
+extern uint16_t RamfuncsRunStart;
 #endif
+
+void c2000_bsp_copy_ramfuncs(void)
+{
+#ifdef __TMS320C28XX__
+    memcpy(&RamfuncsRunStart, &RamfuncsLoadStart, (size_t)&RamfuncsLoadSize);
+#endif
+}
+
+/*
+ * Hàm cấu hình Flash PHẢI chạy từ RAM (không được đổi wait-state khi đang fetch lệnh từ Flash).
+ * Theo TI InitFlash() (F2837xD_SysCtrl.c): RWAIT = 3 cho SYSCLK 200 MHz, bật Prefetch + Data Cache.
+ * Mỗi nhân (CPU1/CPU2) có bộ điều khiển Flash riêng -> cả 2 nhân đều phải gọi.
+ */
+#ifdef __TMS320C28XX__
+#pragma CODE_SECTION(c2000_bsp_init_flash, ".TI.ramfunc")
+#endif
+void c2000_bsp_init_flash(void)
+{
+#ifdef __TMS320C28XX__
+    EALLOW;
+    /* Thời gian ổn định nguồn bank Flash */
+    HWREG32(FLASH_FBAC_ADDR)       = (HWREG32(FLASH_FBAC_ADDR) & ~0x000000FFUL) | 0x14UL;
+    /* Bật bơm (pump) và bank ở chế độ Active */
+    HWREG32(FLASH_FPAC1_ADDR)     |= 0x00000001UL;
+    HWREG32(FLASH_FBFALLBACK_ADDR) = (HWREG32(FLASH_FBFALLBACK_ADDR) & ~0x00000003UL) | 0x3UL;
+    /* Tắt Prefetch + Cache trước khi đổi wait-state */
+    HWREG32(FLASH_FRD_INTF_CTRL_ADDR) &= ~0x00000003UL;
+    /* RWAIT = 3 (bits 11:8) cho 200 MHz */
+    HWREG32(FLASH_FRDCNTL_ADDR)    = (HWREG32(FLASH_FRDCNTL_ADDR) & ~0x00000F00UL) | (3UL << 8);
+    /* Bật Prefetch (bit0) + Data Cache (bit1) */
+    HWREG32(FLASH_FRD_INTF_CTRL_ADDR) |= 0x00000003UL;
+    /* Giữ ECC bật */
+    HWREG32(FLASH_ECC_ENABLE_ADDR) = (HWREG32(FLASH_ECC_ENABLE_ADDR) & ~0x0000000FUL) | 0xAUL;
+    EDIS;
+    __asm(" RPT #7 || NOP");
+#endif
+}
 
 void c2000_bsp_init_cpu1(void)
 {
@@ -31,11 +74,17 @@ void c2000_bsp_init_cpu1(void)
     HWREG32(DEVCFG_DC1_ADDR) |= 0x000000FFUL;
     HWREG32(DEVCFG_DC7_ADDR) |= 0x0000000FUL;
 
-    /* 3. Cấu hình PLL lên 200 MHz từ bộ dao động nội INTOSC2 (10 MHz) */
+    /* 3. Cấu hình PLL lên 200 MHz từ thạch anh ngoài XTAL (10.000 MHz) trên LAUNCHXL-F28379D */
     HWREG16(CLKCFG_SYSPLLCTL1) &= ~0x0002U; /* Bypass PLL */
     c2000_bsp_delay_loops(200UL);
 
-    HWREG16(CLKCFG_CLKSRCCTL1) &= ~0x0003U; /* Chọn INTOSC2 = 10 MHz */
+    /* Bật mạch dao động thạch anh ngoài: Clear bit 4 (XTALOFF = 0) */
+    HWREG16(CLKCFG_CLKSRCCTL1) &= ~(1U << 4);
+    /* Chờ dao động thạch anh 10 MHz ổn định */
+    c2000_bsp_delay_loops(10000UL);
+
+    /* Chọn nguồn clock đầu vào OSCCLKSRCSEL = 1 (XTAL 10 MHz) */
+    HWREG16(CLKCFG_CLKSRCCTL1) = (HWREG16(CLKCFG_CLKSRCCTL1) & ~0x0003U) | 0x0001U;
     c2000_bsp_delay_loops(200UL);
 
     HWREG16(CLKCFG_SYSCLKDIVSEL) = 2U;      /* Chia tạm /4 khi khóa PLL */
@@ -113,7 +162,7 @@ void c2000_bsp_led_step_complete(uint32_t step_idx)
 {
 #ifdef __TMS320C28XX__
     HWREG32(GPIODATA_GPASET) = (1UL << 31);
-    if ((step_idx % 10UL) == 0UL) {
+    if ((step_idx % 5UL) == 0UL) {
         HWREG32(GPIODATA_GPBTOGGLE) = (1UL << 2);
     }
 #else
@@ -128,7 +177,7 @@ void c2000_bsp_blink_startup_leds(uint16_t toggle_count)
     for (k = 0U; k < toggle_count; k++) {
         HWREG32(GPIODATA_GPATOGGLE) = (1UL << 31);
         HWREG32(GPIODATA_GPBTOGGLE) = (1UL << 2);
-        c2000_bsp_delay_loops(500000UL);
+        c2000_bsp_delay_loops(4000000UL); /* ~0.2 s mỗi lần đảo -> nhìn rõ bằng mắt */
     }
 #else
     (void)toggle_count;

@@ -85,7 +85,7 @@ for k = 1:5
     sc = scenarios{k};
     fprintf('[%d/5] Đang chạy kiểm thử vòng kín: %-38s ... ', k, sc.name);
     t_start = tic;
-    res_k = run_matlab_c2000_hil_closed_loop('PC_C_HIL', '', sc);
+    res_k = run_matlab_c2000_hil_closed_loop('SERIAL_C2000', 'COM17', sc);
     res_k.name = sc.name;
     results{k} = res_k;
     fprintf('Xong (%.1fs) | RMSE 3D = %.3f%% DT | Scale Err = %.3f%% | Max BS Err = %.3f° | Overrun = %d -> %s\n', ...

@@ -17,6 +17,15 @@
 #ifndef __TMWTYPES__
 #define __TMWTYPES__
 
+#if defined(__TMS320C28XX__) && !defined(MATLAB_MEX_FILE)
+/* Include cac thu vien tieu chuan C truoc khi dinh nghia double -> float de tranh xung dot long double */
+#include <stddef.h>
+#include <stdlib.h>
+#include <math.h>
+#include <string.h>
+#define double float
+#endif
+
 typedef signed char        int8_T;
 typedef unsigned char      uint8_T;
 typedef int16_t            int16_T;

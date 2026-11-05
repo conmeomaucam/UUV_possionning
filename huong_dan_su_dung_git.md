@@ -154,3 +154,139 @@ modified:   AUV_simulation/MSS (modified content, untracked content)
 | **Kéo từ GitHub về máy** | `git pull origin main` | Cập nhật thay đổi mới nhất từ mạng |
 | **Xem lịch sử ngắn gọn** | `git log --oneline -n 5` | Hiển thị 5 commit gần nhất |
 | **Hủy sửa đổi ở file** | `git restore <file>` | Khôi phục file về trạng thái commit trước |
+
+
+
+Ke Hoach Quy Trinh Terminal Clean Build Flash C2000
+KẾ HOẠCH & HƯỚNG DẪN CHI TIẾT: CLEAN, BUILD VÀ FLASH CODE C2000 BẰNG TERMINAL
+
+Mục tiêu: Cung cấp đầy đủ cú pháp lệnh dòng lệnh (Terminal / Command Prompt / PowerShell) để thực hiện toàn bộ quy trình:
+
+Dọn dẹp sạch (clean) môi trường build.
+Biên dịch song song (build) cả 2 nhân CPU1 Master và CPU2 ES-EKF.
+Nạp firmware (flash) vào On-Chip Flash của TMS320F28379D qua JTAG XDS100v2 (DSLite).
+Xác nhận LED nháy và kiểm tra giao tiếp UART.
+Chạy mô phỏng HIL vòng kín không GUI (Headless mode) đảm bảo tốc độ thời gian thực 1:1 không còn bị lag GUI 272%.
+1. THÔNG SỐ VÀ ĐƯỜNG DẪN CÔNG CỤ DÒNG LỆNH
+
+Tất cả các lệnh Terminal được thực thi từ thư mục firmware:
+
+Thư mục làm việc: C:\Users\Thinkpad\Desktop\BORESIGHT_ES_EKF\C2000_ESEKF19\c2000_firmware
+Compiler C2000: C:\ti\ccs2101\ccs\tools\compiler\ti-cgt-c2000_25.11.1.LTS\bin\cl2000.exe
+Make Tool: C:\ti\ccs2101\ccs\utils\bin\gmake.exe
+JTAG Flash Programmer: C:\ti\ccs2101\ccs\ccs_base\DebugServer\bin\DSLite.exe
+Cấu hình Target JTAG: target_config\TMS320F28379D_XDS100v2.ccxml
+Cổng COM kết nối: COM17 (Baudrate 921600 bps, 8-N-1)
+2. QUY TRÌNH THỰC THI (CÁCH 1: KHUYÊN DÙNG - BATCH SCRIPTS)
+
+Đây là cách ngắn gọn và tiện lợi nhất, các script đã tự động trỏ đúng đường dẫn CCS v21 và thiết lập môi trường.
+
+Mở PowerShell hoặc Command Prompt (cmd) tại thư mục dự án và chuyển vào thư mục firmware:
+
+powershell
+cd C:\Users\Thinkpad\Desktop\BORESIGHT_ES_EKF\C2000_ESEKF19\c2000_firmware
+Bước 1: Clean sạch sẽ các file biên dịch cũ
+
+Xóa toàn bộ các tệp trung gian (.obj, .pp, .out, .map) trong thư mục build/:
+
+powershell
+.\make.bat clean
+
+(Hoặc trong CMD: make.bat clean)
+
+Bước 2: Biên dịch cả hai nhân (CPU1 và CPU2)
+
+Biên dịch CPU1 (EABI, SCIA 921600, VCU2 CRC) và CPU2 (COFF ABI, FPU32, ES-EKF chạy từ RAM GS):
+
+powershell
+.\make.bat all
+
+Kết quả: Sinh ra 2 tệp nhị phân hoàn chỉnh:
+
+build\bin\cpu1_master.out (Core 0)
+build\bin\cpu2_esekf.out (Core 2)
+
+(Gợi ý: Có thể chỉ biên dịch từng nhân riêng nếu muốn: .\make.bat cpu1 hoặc .\make.bat cpu2)
+
+Bước 3: Nạp Flash JTAG xuống LaunchPad C2000
+
+Nạp CPU2 vào Flash Bank 1 (Core 2), sau đó nạp CPU1 vào Flash Bank 0 (Core 0) kèm lệnh Reset & Run:
+
+powershell
+.\flash_c2000.bat
+
+(Hoặc dùng lệnh make: .\make.bat flash)
+
+TIP
+
+Lệnh "1 PHÁT ĂN NGAY" (Clean + Build + Flash liên hoàn): Bạn có thể copy paste đúng 1 dòng này vào Terminal, hệ thống sẽ tự động dọn dẹp, biên dịch 2 nhân và nạp thẳng xuống mạch:
+
+powershell
+.\make.bat clean; .\make.bat all; .\flash_c2000.bat
+
+(Trong CMD: make.bat clean && make.bat all && flash_c2000.bat)
+
+3. QUY TRÌNH THỰC THI (CÁCH 2: GỌI TRỰC TIẾP LỆNH GMAKE & DSLITE)
+
+Nếu muốn đưa vào pipeline tự động hoặc gọi tường minh từng công cụ TI CCS không thông qua batch file:
+
+Trong PowerShell:
+powershell
+# 1. Chuyển thư mục
+cd C:\Users\Thinkpad\Desktop\BORESIGHT_ES_EKF\C2000_ESEKF19\c2000_firmware
+# 2. Clean
+& "C:\ti\ccs2101\ccs\utils\bin\gmake.exe" -f Makefile clean
+# 3. Biên dịch CPU1 và CPU2
+& "C:\ti\ccs2101\ccs\utils\bin\gmake.exe" -f Makefile all
+# 4. Nạp CPU2 vào Flash (Core 2: C28xx_CPU2)
+& "C:\ti\ccs2101\ccs\ccs_base\DebugServer\bin\DSLite.exe" flash -c target_config/TMS320F28379D_XDS100v2.ccxml -n 2 -e build/bin/cpu2_esekf.out
+# 5. Nạp CPU1 vào Flash (Core 0: C28xx_CPU1) và kích hoạt Reset Run
+& "C:\ti\ccs2101\ccs\ccs_base\DebugServer\bin\DSLite.exe" flash -c target_config/TMS320F28379D_XDS100v2.ccxml -n 0 -e -r 1 -u build/bin/cpu1_master.out
+4. QUY TRÌNH KIỂM TRA PHẦN CỨNG & CHẠY MÔ PHỎNG TỪ TERMINAL
+
+Sau khi flash xong, bạn không cần mở giao diện MATLAB nặng nề mà có thể chạy kiểm thử hoàn toàn từ dòng lệnh:
+
+Bước 4: Kiểm tra nhanh tín hiệu LED và bắt tay UART COM17
+
+Quan sát trên bo mạch LAUNCHXL-F28379D:
+
+Ngay sau khi nạp: 2 đèn LED LD2 (Xanh lá) và LD3 (Đỏ) sẽ nhấp nháy đồng thời đúng 6 lần trong ~1.2 giây để báo hiệu On-Chip Flash Bootloader & IPC Dual-Core đã sẵn sàng.
+Sau đó: Đèn xanh LD2 chuyển sang nhịp tim Heartbeat 1 Hz (500ms Sáng / 500ms Tắt).
+Chạy script xác thực UART nhanh từ Terminal:
+powershell
+cd C:\Users\Thinkpad\Desktop\BORESIGHT_ES_EKF
+matlab -batch "flash_and_verify_c2000('COM17')"
+Bước 5: Chạy Mô Phỏng HIL Vòng Kín Không GUI (Headless Mode)
+
+Chế độ này đã tắt hoàn toàn giao diện 3D nặng gây lag 26.1ms, thay thế bằng log terminal gọn gàng mỗi 1 giây và bộ đồng bộ Zero-Drift Pacer:
+
+Chạy chuẩn 1:1 Thời gian thực (100 Hz, tỷ số vận tốc 1.00x, thời gian thực tế = thời gian mô phỏng):
+
+powershell
+cd C:\Users\Thinkpad\Desktop\BORESIGHT_ES_EKF
+matlab -batch "run_matlab_c2000_hil_closed_loop('SERIAL_C2000', 'COM17', 0.5);"
+
+Chạy chế độ TURBO (Chạy hết tốc độ xử lý phần cứng, không trễ, hoàn thành 45 phút mô phỏng trong vài phút):
+
+powershell
+cd C:\Users\Thinkpad\Desktop\BORESIGHT_ES_EKF
+matlab -batch "run_matlab_c2000_hil_closed_loop('SERIAL_C2000', 'COM17', 0.5, 'turbo');"
+
+Sau khi mô phỏng kết thúc: MATLAB sẽ tự động xuất toàn bộ 7 Figure phân tích:
+
+Figure 1: Đồ thị quỹ đạo 3D NED vòng kín và 12 Waypoints.
+Figure 2: Hội tụ Boresight 3 trục (Roll, Pitch, Yaw) và Scale Factor DVL.
+Figure 3: Sai số vị trí 3D so với Ground Truth của mô hình Fossen.
+Figure Tab 7: Bảng tổng hợp chi tiết và biểu đồ phân bổ thời gian chiếm dụng (Execution Breakdown) của từng thành phần trong 1 chu kỳ 10ms (Fossen, Sensor, Controller, UART TX/RX, C2000 và Thời gian rỗi Idle).
+5. BẢNG TỔNG HỢP TRA CỨU NHANH CÁC LỆNH (CHEAT SHEET)
+Mục đích	Lệnh thực hiện (PowerShell / CMD)
+Clean toàn bộ	.\make.bat clean
+Biên dịch 2 nhân	.\make.bat all
+Flash 2 nhân vào chip	.\flash_c2000.bat
+Clean + Build + Flash	.\make.bat clean; .\make.bat all; .\flash_c2000.bat
+Kiểm tra UART COM17	matlab -batch "flash_and_verify_c2000('COM17')"
+Chạy HIL 1:1 (Real-Time)	matlab -batch "run_matlab_c2000_hil_closed_loop('SERIAL_C2000', 'COM17', 0.5);"
+Chạy HIL Turbo	matlab -batch "run_matlab_c2000_hil_closed_loop('SERIAL_C2000', 'COM17', 0.5, 'turbo');"
+6. KẾ HOẠCH BƯỚC TIẾP THEO
+Xác nhận bạn muốn thực hiện chạy thử nghiệm ngay từ Terminal hay cần tùy chỉnh thêm tham số nào trong kịch bản.
+Bạn có thể mở Terminal và thực hiện ngay lệnh nạp hoặc tôi có thể hỗ trợ chạy lệnh trực tiếp từ đây.

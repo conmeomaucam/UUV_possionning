@@ -54,13 +54,41 @@ void c2000_shared_ipc_init_cpu1(void)
     HWREG32(IPC_IPCACK_ADDR) = 0xFFFFFFFFUL;
     HWREG32(IPC_IPCCLR_ADDR) = 0xFFFFFFFFUL;
 
-    /* 4. Gửi lệnh IPCBOOTMODE đánh thức CPU2 (Boot from RAM / GS2) */
-    HWREG32(IPC_IPCBOOTMODE_ADDR) = 0x0000000AUL;
-    HWREG32(IPC_IPCSET_ADDR)      = (1UL << 0) | (1UL << 31);
-    for (wait_cnt = 0U; wait_cnt < 1000U; wait_cnt++) {
+    /* 4. Giải phóng Nhân 2 (CPU2) khỏi Reset phần cứng trước (DEVCFG CPU2RESCTL Key=0xA5A5, RESET=0) */
+    EALLOW;
+    HWREG32(DEVCFG_CPU2RESCTL_ADDR) = 0xA5A50000UL;
+    EDIS;
+
+    /* 5. Chờ CPU2 Boot ROM khởi động và sẵn sàng (C2_BOOTROM_BOOTSTS_SYSTEM_READY = 0x02) */
+    for (wait_cnt = 0U; wait_cnt < 50000U; wait_cnt++) {
+        uint32_t bsts = HWREG32(IPC_IPCBOOTSTS_ADDR) & 0x0000000FUL;
+        if ((bsts == 0x00000002UL) || (bsts == 0x00000003UL)) {
+            break;
+        }
         NOP;
     }
-    HWREG32(IPC_IPCCLR_ADDR)      = (1UL << 0) | (1UL << 31);
+
+    /* 6. Gửi lệnh Boot to Flash (0x0B) và lệnh thực thi (0x13) sang CPU2 Boot ROM theo chuẩn TI SPRUHM8 */
+    HWREG32(IPC_IPCBOOTMODE_ADDR) = 0x0000000BUL;  /* C1C2_BROM_BOOTMODE_BOOT_FROM_FLASH (Flash Bank 1 tại 0x0C0000) */
+    HWREG32(IPC_IPCSENDCOM_ADDR)  = 0x00000013UL;  /* BROM_IPC_EXECUTE_BOOTMODE_CMD: Bắt buộc CPU2 Boot ROM nhận diện */
+    HWREG32(IPC_IPCSET_ADDR)      = 0x80000001UL;  /* IPC Flag 0 + Flag 31 đánh thức CPU2 Boot ROM */
+
+    /* 7. Chờ CPU2 Boot ROM xác nhận lệnh boot (C2_BOOTROM_BOOTSTS_C2TOC1_BOOT_CMD_ACK = 0x03) */
+    for (wait_cnt = 0U; wait_cnt < 50000U; wait_cnt++) {
+        if ((HWREG32(IPC_IPCBOOTSTS_ADDR) & 0x0000000FUL) == 0x00000003UL) {
+            break;
+        }
+        NOP;
+    }
+
+    /* 8. Chờ CPU2 nạp Flash, chạy xong _c_int00 và bật cờ sẵn sàng CPU2_ONLINE trong Shared Memory */
+    for (wait_cnt = 0U; wait_cnt < 60000U; wait_cnt++) {
+        if (((HWREG32(IPC_IPCSTS_ADDR) & C2000_IPC_FLAG_CPU2_ONLINE) != 0UL) ||
+            (C2000_SHM_CPU2_TO_CPU1_MSGRAM_PTR->cpu2_ready_magic == C2000_SHM_CPU2_READY_MAGIC)) {
+            break;
+        }
+        NOP;
+    }
 #endif
 }
 

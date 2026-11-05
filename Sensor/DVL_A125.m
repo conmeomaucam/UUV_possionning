@@ -46,13 +46,13 @@ end
 %% ===================== THÔNG SỐ KỸ THUẬT DVL A125 =====================
 function s = build_spec()
 s.ten = 'Water Linked DVL A125';
-s.tan_so_hz = 5;                       % Tần số cập nhật danh định (Hz)
-s.noise_floor = 0.002;                 % Nhiễu sàn vận tốc chuẩn datasheet: 2 mm/s (0.002 m/s)
-s.noise_slope = 0.0015;                % Độ chính xác vận tốc bám đáy theo datasheet: 0.1% đến 0.2% (lấy chuẩn 0.15%)
-s.van_toc_toi_da = 9.0;                % Vận tốc đo tối đa (m/s, ~17.5 knots)
-s.do_cao_min = 0.05;                   % Tầm bám đáy tối thiểu (m)
-s.do_cao_max = 125.0;                  % Tầm bám đáy tối đa (m)
-s.do_phan_giai = 0.001;                % Độ phân giải vận tốc (1 mm/s)
+s.tan_so_hz = 5;                       % Tần số cập nhật danh định (Hz) [2 - 15 Hz thích nghi theo độ cao]
+s.noise_floor = 0.002;                 % Nhiễu sàn vận tốc thực nghiệm: 2 mm/s (0.002 m/s)
+s.noise_slope = 0.0015;                % Độ chính xác bám đáy thực nghiệm: 0.15% (Datasheet: +-1.01% Standard, +-0.1% Performance)
+s.van_toc_toi_da = 9.0;                % Vận tốc đo tối đa theo Datasheet: 9.0 m/s (~17.5 knots)
+s.do_cao_min = 0.05;                   % Tầm bám đáy tối thiểu theo Datasheet: 5 cm (0.05 m)
+s.do_cao_max = 125.0;                  % Tầm bám đáy tối đa theo Datasheet: 125.0 m
+s.do_phan_giai = 0.0001;               % Độ phân giải vận tốc chuẩn Datasheet: 0.1 mm/s (0.0001 m/s)
 s.gm_tau_s = 300.0;                    % Thời hằng trôi chậm Gauss-Markov (s)
 s.gm_ti_le_sigma = 0.001;              % Tỉ lệ nhiễu Gauss-Markov
 end
@@ -90,8 +90,13 @@ end
 speed_lever = norm(v_lever);
 sigma_dvl = noise_floor + noise_slope * speed_lever;
 
-% 4. Sinh số đo vận tốc 3 trục trong hệ DVL có nhiễu Gaussian
+% 4. Sinh số đo vận tốc 3 trục trong hệ DVL có nhiễu Gaussian và lượng tử hóa 0.1 mm/s
+res = 0.0001;
+if nargin >= 6 && isstruct(spec_or_floor) && isfield(spec_or_floor, 'do_phan_giai')
+    res = spec_or_floor.do_phan_giai;
+end
 dvl_meas = v_dvl_ideal + sigma_dvl * randn(3, 1);
+dvl_meas = round(dvl_meas / res) * res;
 
 end
 
