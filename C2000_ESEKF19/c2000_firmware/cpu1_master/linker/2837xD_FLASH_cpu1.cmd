@@ -43,10 +43,17 @@ SECTIONS
    .reset           : > RESET,          PAGE = 0, TYPE = DSECT
 
    /* Hàm chạy từ RAM (InitFlash): nạp ở Flash, chạy ở RAMD0_D1 (EABI: không có dấu _) */
+#ifdef __TI_EABI__
    .TI.ramfunc      : LOAD = FLASH_BANK0, RUN = RAMD0_D1,
                       LOAD_START(RamfuncsLoadStart), LOAD_SIZE(RamfuncsLoadSize),
                       RUN_START(RamfuncsRunStart),
                       PAGE = 0, ALIGN(8)
+#else
+   .TI.ramfunc      : LOAD = FLASH_BANK0, RUN = RAMD0_D1,
+                      LOAD_START(_RamfuncsLoadStart), LOAD_SIZE(_RamfuncsLoadSize),
+                      RUN_START(_RamfuncsRunStart),
+                      PAGE = 0, ALIGN(8)
+#endif
 
    .stack           : > RAMLS0_LS1,     PAGE = 1
    .ebss            : > RAMLS2_LS5,     PAGE = 1

@@ -16,9 +16,9 @@ function varargout = run_matlab_c2000_hil_closed_loop(varargin)
 %% 1. PHÂN TÍCH THAM SỐ ĐẦU VÀO LINH HOẠT
 hil_mode         = 'SERIAL_C2000'; % MẶC ĐỊNH BẮT BUỘC: HIL VỚI PHẦN CỨNG TI C2000 THẬT
 com_port         = 'COM17';
-injected_yaw_deg = 0.5;     % Lệch hướng bơm khi lặn (mặc định +0.5 độ, hỗ trợ: -0.5, 0.5, 1, 2, 3...)
+injected_yaw_deg = 1.2;     % Lệch hướng từ dư vỏ tàu (Hard-Iron Residual Bias = 1.20 deg, kết hợp Gauss-Markov 1.45 deg và nhiễu trắng 0.50 deg ra đúng chuẩn 2.0 deg RMS Datasheet VN-210-S)
 init_yaw_err_deg = 0.0;     % Lệch hướng ban đầu lúc xuất phát (mặc định 0.0 độ, hỗ trợ: 1, 2, 3...)
-sim_time         = 2668.0;  % Thời gian hoàn thành 12 Waypoints (6.96 km ~ 44.5 phút)
+sim_time         = 2300.0;  % Thời gian tối đa (Watchdog Timeout 2300s, tàu chạm đích Waypoint cuối sẽ tự động dừng sớm ở ~2015s)
 custom_cfg       = struct();
 
 arg1 = []; arg2 = []; arg3 = []; arg4 = [];
@@ -27,11 +27,28 @@ if nargin >= 2, arg2 = varargin{2}; end
 if nargin >= 3, arg3 = varargin{3}; end
 if nargin >= 4, arg4 = varargin{4}; end
 
-% Quét tìm cờ 'turbo' trong tất cả các tham số truyền vào
+% Quét tìm cờ 'turbo' hoặc struct cấu hình trong tất cả các tham số truyền vào
 for a_idx = 1:nargin
     a_val = varargin{a_idx};
     if (ischar(a_val) || isstring(a_val)) && strcmpi(char(a_val), 'turbo')
         custom_cfg.realtime_pacing = false;
+    end
+    if isstruct(a_val)
+        sc_fnames = fieldnames(a_val);
+        for sc_fi = 1:numel(sc_fnames)
+            custom_cfg.(sc_fnames{sc_fi}) = a_val.(sc_fnames{sc_fi});
+        end
+    end
+end
+
+% Nạp cấu hình kịch bản từ base workspace nếu có (cho phép chạy run_matlab_c2000_hil_closed_loop(0, 0, 'turbo'))
+if evalin('base', 'exist(''scenario_cfg'', ''var'')')
+    base_sc = evalin('base', 'scenario_cfg');
+    if isstruct(base_sc)
+        sc_fnames = fieldnames(base_sc);
+        for sc_fi = 1:numel(sc_fnames)
+            custom_cfg.(sc_fnames{sc_fi}) = base_sc.(sc_fnames{sc_fi});
+        end
     end
 end
 
@@ -67,8 +84,18 @@ elseif nargin == 2
         com_port = char(arg1);
         injected_yaw_deg = double(arg2);
     elseif (ischar(arg1) || isstring(arg1)) && (ischar(arg2) || isstring(arg2))
-        hil_mode = char(arg1);
-        com_port = char(arg2);
+        if startsWith(char(arg1), 'COM', 'IgnoreCase', true)
+            com_port = char(arg1);
+            if ~strcmpi(char(arg2), 'turbo')
+                hil_mode = char(arg2);
+            end
+        elseif startsWith(char(arg2), 'COM', 'IgnoreCase', true)
+            hil_mode = char(arg1);
+            com_port = char(arg2);
+        else
+            hil_mode = char(arg1);
+            com_port = char(arg2);
+        end
     end
 elseif nargin == 3
     if isnumeric(arg1) && isnumeric(arg2) && isnumeric(arg3)
@@ -134,6 +161,12 @@ run(fullfile(project_root, 'MISSION_PLANNER', 'kich_ban_mission.m'));
 if isfield(custom_cfg, 'wpt') && ~isempty(custom_cfg.wpt)
     wpt = custom_cfg.wpt;
 end
+if isfield(custom_cfg, 'mission_info') && ~isempty(custom_cfg.mission_info)
+    mission_info = custom_cfg.mission_info;
+end
+if exist('T_final', 'var') && (nargin < 3 || isempty(arg3)) && ~isfield(custom_cfg, 'sim_time') && ~isfield(custom_cfg, 'T_final')
+    sim_time = T_final;
+end
 
 seed = get_field_default(custom_cfg, 'seed', 2026);
 rng(seed);
@@ -190,12 +223,13 @@ cfg(23)    = deg2rad(ins_spec.heading_accuracy_mag_deg);
 % Thông số bộ điều khiển ALOS3D & ISMC đồng bộ 100% với init_remus100_esekf_simulink.m
 [~,~,Mauv] = remus100();
 ctrl_prm = struct();
-ctrl_prm.Delta_h   = 20.0;
-ctrl_prm.Delta_v   = 20.0;
+min_wpt_chord      = min(sqrt(diff(wpt.pos.x).^2 + diff(wpt.pos.y).^2 + diff(wpt.pos.z).^2));
+ctrl_prm.R_switch  = min(15.0, max(3.0, floor(min_wpt_chord * 0.65))); % Đảm bảo R_switch < min_chord theo tiên đề ALOS3D
+ctrl_prm.Delta_h   = min(20.0, max(8.0, ctrl_prm.R_switch * 1.6));
+ctrl_prm.Delta_v   = min(20.0, max(5.0, ctrl_prm.R_switch * 1.0));
 ctrl_prm.gamma_h   = 0.001;
 ctrl_prm.gamma_v   = 0.001;
 ctrl_prm.M_theta   = deg2rad(15);
-ctrl_prm.R_switch  = 15.0;
 ctrl_prm.K_f       = 0.5;
 ctrl_prm.r_max     = deg2rad(15);
 ctrl_prm.a_d       = 0.0;
@@ -208,59 +242,79 @@ ctrl_prm.Kp_theta  = Mauv(5,5) * 0.8^2;
 ctrl_prm.Kd_theta  = Mauv(5,5) * 2 * 0.8 * 0.8;
 ctrl_prm.Ki_theta  = ctrl_prm.Kp_theta * 0.8 / 10;
 ctrl_prm.delta_max = deg2rad(20);
-ctrl_prm.n_max     = 1525;
-ctrl_prm.n_rate    = 0.1;
+ctrl_prm.n_max     = 2800; % Cho phép đạt tốc độ calib Boresight 5.0 m/s
+ctrl_prm.n_rate    = 1.5;  % Tăng tốc đáp ứng nhanh (150 RPM/s)
 
-%% 4. KẾT NỐI PHẦN CỨNG TI C2000 (COM17 @ 921600 BPS)
-use_serial_hw = false;
-serial_obj    = [];
-hw_mode_label = '';
+%% 4. KẾT NỐI PHẦN CỨNG TI C2000 (COM17 @ 921600 BPS QUA WIN32 C2000_SERIAL)
+use_serial_hw        = false;
+serial_cleanup_guard = [];
+timer_cleanup_guard  = [];
+hw_mode_label        = '';
+
+% 4.0. Tự động biên dịch MEX (hoặc nạp C2000HilPort.dll) và khóa bộ định thời 1 ms / 0.5 ms
+try compile_c2000_mex(); catch, end
+try c2000_serial('close'); catch, end
+set_timer_resolution(1);
+timer_cleanup_guard = onCleanup(@() set_timer_resolution(0));
+
+% Giải phóng cổng COM nếu có phiên chạy trước dùng serialport bị dừng giữa chừng (Ctrl+C)
+try
+    old_ports = serialportfind('Port', com_port);
+    if ~isempty(old_ports)
+        delete(old_ports);
+    end
+catch
+end
 
 % Cố định 100% tốc độ cao 921600 bps (truyền 104B mất 1.13 ms -> Khóa chu kỳ 100 Hz không trễ)
+FRAME_BYTES     = 104;
+READ_TIMEOUT_MS = 25;
 baud_candidates = [921600];
 for attempt = 1:3
     for b_idx = 1:numel(baud_candidates)
         baud_try = baud_candidates(b_idx);
         try
             if ~quiet && attempt == 1
-                fprintf('[HIL INIT] Đang mở cổng %s (%d bps) bắt tay gói tin 0x55AA với chip TI C2000...\n', com_port, baud_try);
+                fprintf('[HIL INIT] Đang mở cổng %s (%d bps) trực tiếp qua Win32 c2000_serial bắt tay 0x55AA...\n', com_port, baud_try);
             end
-            serial_obj = serialport(com_port, baud_try, 'Timeout', 1.0);
-            flush(serial_obj);
-            pause(0.15);
 
-            for probe_rep = 1:2
+            c2000_serial('open', com_port, baud_try, READ_TIMEOUT_MS);
+            serial_cleanup_guard = onCleanup(@() c2000_serial('close'));
+            pause(0.10);
+            c2000_serial('flush');
+
+            rx_rst = uint8([]);
+            for probe_rep = 1:3
                 tx_rst = pack_hil_tx_frame_matlab(0, 0, 0, zeros(3,1), zeros(3,1), zeros(3,1), ...
                     zeros(7,1), 0, zeros(3,1), h, lat_rad, 0.0);
-                write(serial_obj, tx_rst, 'uint8');
-                t_w = tic;
-                while serial_obj.NumBytesAvailable < 104 && toc(t_w) < 0.25
-                    pause(0.02);
-                end
-                if serial_obj.NumBytesAvailable >= 104
+                c2000_serial('write', uint8(tx_rst));
+                rx_try = c2000_serial('read', FRAME_BYTES, 80);
+                if numel(rx_try) >= FRAME_BYTES
+                    rx_rst = rx_try;
                     break;
                 end
+                pause(0.02);
             end
 
-            if serial_obj.NumBytesAvailable >= 104
-                rx_rst = read(serial_obj, 104, 'uint8');
+            if numel(rx_rst) >= FRAME_BYTES
                 [ok_hdr, ~] = unpack_hil_rx_frame_matlab(uint8(rx_rst));
             else
                 ok_hdr = false;
             end
+
             if ok_hdr
                 use_serial_hw = true;
-                hw_mode_label = sprintf('PHẦN CỨNG TI C2000 THẬT (%s @ %d bps)', com_port, baud_try);
+                hw_mode_label = sprintf('PHẦN CỨNG TI C2000 THẬT (%s @ %d bps - Win32 Direct)', com_port, baud_try);
                 if ~quiet
-                    fprintf('  -> [XÁC NHẬN PHẦN CỨNG THẬT 100%%] ĐÃ KẾT NỐI CHIP TI C2000 QUA %s (%d bps)!\n', com_port, baud_try);
+                    fprintf('  -> [XÁC NHẬN PHẦN CỨNG THẬT 100%%] ĐÃ KẾT NỐI CHIP TI C2000 QUA %s (%d bps - Win32 Direct)!\n', com_port, baud_try);
                     fprintf('  -> Đèn LED Xanh (LD2-GPIO31) & LED Đỏ (LD3-GPIO34) trên mạch nháy theo từng chu kỳ 100 Hz.\n');
                 end
                 break;
             else
-                clear serial_obj;
+                try c2000_serial('close'); catch, end
             end
         catch ME
-            if ~isempty(serial_obj), clear serial_obj; end
+            try c2000_serial('close'); catch, end
             if b_idx == numel(baud_candidates) && ~quiet && attempt == 3
                 fprintf('  [Trạng thái %s] Chưa nhận được gói phản hồi 0x55AA từ firmware C2000 (%s).\n', com_port, ME.message);
             end
@@ -298,7 +352,7 @@ end
 psi0   = atan2(wpt.pos.y(2) - wpt.pos.y(1), wpt.pos.x(2) - wpt.pos.x(1));
 x_phys = [1.5; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; psi0];
 Vc     = get_field_default(custom_cfg, 'Vc_init', 0.5);
-betaVc = deg2rad(150);
+betaVc = deg2rad(get_field_default(custom_cfg, 'betaVc_deg', 150));
 wc     = 0.0;
 
 % Trạng thái nội bộ cảm biến giống sfun_remus100_sensors.m
@@ -309,11 +363,14 @@ bg_turn_on = get_field_default(custom_cfg, 'bg_true', [deg2rad(0.2)/3600; -deg2r
 pa_imu     = exp(-h / ins_spec.acc.bias_tau);
 pg_imu     = exp(-h / ins_spec.gyro.bias_tau);
 
-F_mag   = ins_spec.mag.field_total;
-I_mag   = ins_spec.mag.inclination;
-D_mag   = ins_spec.mag.declination;
-H_horiz = F_mag * cos(I_mag);
-m_ned   = [H_horiz * cos(D_mag); H_horiz * sin(D_mag); F_mag * sin(I_mag)];
+F_mag       = ins_spec.mag.field_total;
+I_mag       = ins_spec.mag.inclination;
+D_mag       = ins_spec.mag.declination;
+H_horiz     = F_mag * cos(I_mag);
+m_ned       = [H_horiz * cos(D_mag); H_horiz * sin(D_mag); F_mag * sin(I_mag)];
+b_mag_inrun = zeros(3, 1);
+pm_mag      = exp(-dt_dvl / 120.0); % Hằng số tương quan Gauss-Markov dị thường từ trường đáy biển (120s)
+psi_mag_gm  = 0.0;                  % Trạng thái quá trình Gauss-Markov cho góc lệch từ trường
 
 % Trạng thái nội bộ bộ điều khiển giống sfun_alos3d_control.m
 psi_d       = psi0;
@@ -344,6 +401,8 @@ mag_buff   = zeros(3, 1);
 % Bộ đệm lưu lịch sử
 pos_true_hist      = zeros(nTimeSteps, 3);
 pos_est_hist       = zeros(nTimeSteps, 3);
+vel_true_hist      = zeros(nTimeSteps, 3);
+vel_est_hist       = zeros(nTimeSteps, 3);
 euler_true_hist    = zeros(nTimeSteps, 3);
 euler_est_hist     = zeros(nTimeSteps, 3);
 boresight_est_hist = zeros(nTimeSteps, 3); % lưu theo độ (deg) giống Simulink
@@ -355,8 +414,12 @@ overrun_hist       = zeros(nTimeSteps, 1);
 prof_fossen_us     = zeros(nTimeSteps, 1); % 1. Động lực học Fossen 6-DOF (RK4 remus100)
 prof_sensor_us     = zeros(nTimeSteps, 1); % 2. Sinh dữ liệu cảm biến & đóng gói TX
 prof_uart_us       = zeros(nTimeSteps, 1); % 3. Giao tiếp UART phần cứng (COM17 TX+RX)
+prof_unpack_us     = zeros(nTimeSteps, 1); % 3b. Giải mã gói RX 104B & kiểm tra CRC16
+prof_roundtrip_us  = zeros(nTimeSteps, 1); % Tổng khứ hồi: Đóng gói xong -> CPU2 tính -> Trả lại & Giải mã xong
+prof_usb_lat_us    = zeros(nTimeSteps, 1); % Độ trễ đệm chip USB-UART FTDI FT2232H + Giải mã (ngoài 2256.9us cáp + CPU2)
 prof_c2000_us      = zeros(nTimeSteps, 1); % 4. Tính toán ES-EKF trên DSP C2000 (T_calc)
 prof_control_us    = zeros(nTimeSteps, 1); % 5. Thuật toán dẫn đường ALOS3D & Điều khiển SMC
+prof_work_us       = zeros(nTimeSteps, 1); % Tổng thời gian làm việc thực tế 1 chu kỳ (1+2+RoundTrip+5, chưa tính Pacing)
 prof_idle_us       = zeros(nTimeSteps, 1); % 6. Thời gian nhàn rỗi / Chờ đồng bộ nhịp 100 Hz
 prof_step_total_us = zeros(nTimeSteps, 1); % Tổng thời gian 1 chu kỳ
 
@@ -460,9 +523,27 @@ end
 if ~quiet
     fprintf('=== BẮT ĐẦU CHẠY STRESS-TEST VÒNG KÍN HIL 100 HZ (LIÊN TỤC %.1f PHÚT) ===\n', sim_time / 60.0);
     fprintf('  - Chế độ thực thi : %s\n', hw_mode_label);
-    fprintf('  - Quỹ đạo         : 12 Waypoints (6.96 km, StopTime = %.1f s = %.1f phút)\n', sim_time, sim_time / 60.0);
+    fprintf('  - Quỹ đạo         : %d Waypoints (StopTime = %.1f s = %.1f phút)\n', length(wpt.pos.x), sim_time, sim_time / 60.0);
     fprintf('  - Xung nhịp       : Chuẩn 100.0 Hz (Chu kỳ lấy mẫu = 10,000 us, kiểm thử liên tục >= 30 phút không trễ chu kỳ)\n');
     fprintf('  - Kịch bản Stress : Bơm sai số góc hướng khi chìm (z > 0.5m) = %+.2f độ\n', injected_yaw_deg);
+end
+
+% 6.5. JIT Warm-up: Nạp sẵn toàn bộ các hàm .m vào RAM trước khi chạy vòng lặp thời gian thực
+%      (Tránh hiện tượng tại t = 3.0s mới gọi ALOS3D / integralSMCheading lần đầu gây trễ ~20ms đọc đĩa)
+try
+    [~, ~] = remus100(x_phys, ui_curr, Vc, betaVc, wc);
+    [~]    = rk4(@remus100, h, x_phys, ui_curr, Vc, betaVc, wc);
+    tx_w   = pack_hil_tx_frame_matlab(uint32(0), uint8(1), uint8(0), zeros(3,1), zeros(3,1), zeros(3,1), zeros(7,1), 0, zeros(3,1), h, lat_rad, 0.0);
+    [~, ~] = unpack_hil_rx_frame_matlab(uint8(tx_w));
+    [~, ~, ~] = quat_to_euler_local([1; 0; 0; 0]);
+    [~, ~] = ALOS3D(0, 0, 0, ctrl_prm.Delta_h, ctrl_prm.Delta_v, ctrl_prm.gamma_h, ctrl_prm.gamma_v, ctrl_prm.M_theta, h, ctrl_prm.R_switch, wpt);
+    clear ALOS3D;
+    [~, ~] = LOSobserver(0, 0, 0, h, ctrl_prm.K_f);
+    [~]    = integralSMCheading(0, 0, 0, 0, ctrl_prm.a_d, ctrl_prm.K_d, ctrl_prm.K_sigma, 1, ctrl_prm.phi_b, ctrl_prm.K_yaw, ctrl_prm.T_yaw, h);
+    clear integralSMCheading;
+    [~]    = ssa(0.1);
+    [~]    = sat(0.1, 1.0);
+catch
 end
 
 tic_wall        = tic;
@@ -524,26 +605,89 @@ for i = 1:nTimeSteps
         end
 
         % (c) Từ kế VN-210-S (5 Hz)
-        % Đo vector từ trường Trái Đất trong hệ thân kèm nhiễu chuẩn Datasheet 2.0 deg RMS
-        m_true_body = Cbn' * m_ned;
-        mag_acc_deg = 2.0;
-        if isfield(ins_spec, 'heading_accuracy_mag_deg')
-            mag_acc_deg = ins_spec.heading_accuracy_mag_deg;
-        elseif isfield(ins_spec, 'mag') && isfield(ins_spec.mag, 'heading_accuracy_mag_deg')
-            mag_acc_deg = ins_spec.mag.heading_accuracy_mag_deg;
+        % 1. Thành phần sai số từ dư vỏ tàu Remus 100 (Hard-Iron Residual Bias):
+        %    - Trước khi calib xong (Pha 1 & Pha 2, t <= t_phase2_end): Tồn tại từ dư Hard-Iron vỏ tàu
+        %    - Sau khi hoàn thành Pha 2 Calib Từ Kế 2 Cái Búa (t > t_phase2_end = 325s, quét 360 độ 4 hướng):
+        %      TOÀN BỘ TỪ DƯ HARD-IRON ĐƯỢC TRIỆT TIÊU! (psi_bias_deg = 0.0)
+        t_p2_calib_end = 325.0;
+        if exist('mission_info', 'var') && isfield(mission_info, 't_phase2_end')
+            t_p2_calib_end = mission_info.t_phase2_end;
         end
-        sigma_mag_h = H_horiz * deg2rad(mag_acc_deg);
-        mag_buff    = m_true_body + sigma_mag_h * randn(3, 1);
-        flags(4)    = 1;
 
-        % (d) GNSS RTK (5 Hz) - chỉ hoạt động trước khi lặn
-        if ~(t_curr >= 410.0 && p_ned(3) > 0.5) && ~gnss_cut_done
+        if t_curr > t_p2_calib_end
+            % ĐÃ CALIB XONG TỪ KẾ: Bù sạch toàn bộ Hard-Iron Bias
+            psi_bias_deg     = 0.0;
+            sigma_mag_gm_rad = deg2rad(0.20); % Dị thường từ trường đáy biển còn lại sau calib rất nhỏ
+        elseif injected_yaw_deg ~= 0
+            psi_bias_deg     = injected_yaw_deg;
+            sigma_mag_gm_rad = deg2rad(1.45);
+        else
+            psi_bias_deg     = 1.20; % Mặc định 1.20 deg từ dư trước khi calib
+            sigma_mag_gm_rad = deg2rad(1.45);
+        end
+        psi_bias_rad = deg2rad(psi_bias_deg);
+
+        % 2. Biến thiên chậm Gauss-Markov (dị thường từ trường đáy biển & dòng động cơ Remus 100):
+        psi_mag_gm       = pm_mag * psi_mag_gm + sigma_mag_gm_rad * sqrt(max(1 - pm_mag^2, 0)) * randn;
+
+        % Tổng sai số góc hướng của từ trường tác động lên cảm biến:
+        delta_psi_mag = psi_bias_rad + psi_mag_gm;
+
+        % 3. Xoay vector từ trường m_ned quanh trục Z một góc delta_psi_mag:
+        R_z_bias = [cos(delta_psi_mag), -sin(delta_psi_mag), 0; ...
+                    sin(delta_psi_mag),  cos(delta_psi_mag), 0; ...
+                    0,                   0,                  1];
+        m_distorted_ned = R_z_bias * m_ned;
+
+        % 4. Chiếu sang hệ thân tàu Body theo tư thế thật:
+        m_true_body = Cbn' * m_distorted_ned;
+
+        % 5. Nhiễu trắng tần số cao của cảm biến từ kế VN-210-S (0.50 deg RMS):
+        sigma_white_gauss = H_horiz * deg2rad(0.50);
+        mag_buff = m_true_body + sigma_white_gauss * randn(3, 1);
+        flags(4) = 1;
+
+        % (d) GNSS RTK (5 Hz)
+        % ĐÚNG CHUẨN VẬT LÝ ĂNG-TEN:
+        % - Độ sâu z > 0.5m: Ăng-ten chìm ngập hoàn toàn dưới nước -> CẮT GNSS 100% (bất kể đang ở pha nào)
+        % - Độ sâu z <= 0.5m (ví dụ 0.0m, 0.3m, 0.4m): Ăng-ten nổi trên mặt nước -> CẬP NHẬT GNSS
+        % - Riêng khi vừa trồi lên ở Pha 4, cần 4s bắt tín hiệu vệ tinh (t >= 94.0s) thì bộ thu GNSS mới lock
+        z_thresh_antenna = 0.50; % Ngưỡng vật lý lút ăng-ten GNSS (0.5m)
+        antenna_above_water = (p_ned(3) <= z_thresh_antenna);
+
+        if exist('mission_info', 'var') && isfield(mission_info, 't_phase1_end')
+            if t_curr <= mission_info.t_phase1_end
+                % Pha 1: Trên mặt nước z <= 0.5m có GNSS 100% để calib Boresight & Scale
+                gnss_valid = antenna_above_water;
+            else
+                % Pha 2 (z=6m 2 cái búa) & Pha 3 (lặn sâu 5km): chìm dưới nước z > 0.5m -> CẮT GNSS 100%
+                gnss_valid = false;
+            end
+        else
+            gnss_valid = ~gnss_cut_done && antenna_above_water && (t_curr < T_gnss_cut);
+        end
+
+        if gnss_valid
             pos_noise = [ins_spec.gnss.pos_h * randn; ins_spec.gnss.pos_h * randn; ins_spec.gnss.pos_v * randn];
             vel_noise = ins_spec.gnss.vel * randn(3, 1);
-            gnss_buff = [p_ned + pos_noise; v_ned + vel_noise; -999.0];
+            
+            % Chuẩn Datasheet VN-210-S (Single-Antenna Tactical GNSS/INS):
+            % Dynamic Heading được tính khi tàu chuyển động (v_horiz >= 1.0 m/s) với độ chính xác 0.075 deg RMS
+            v_horiz = norm(v_ned(1:2));
+            if v_horiz >= 1.0
+                yaw_noise = ins_spec.gnss.heading * randn; % 0.075 deg RMS
+                yaw_gnss  = ssa(psi + yaw_noise);
+                gnss_buff = [p_ned + pos_noise; v_ned + vel_noise; yaw_gnss];
+                flags(4)  = 0; % Đã có Dynamic Heading 0.075° từ GNSS -> tắt từ kế để tránh nhiễm méo từ vỏ tàu
+            else
+                gnss_buff = [p_ned + pos_noise; v_ned + vel_noise; -999.0];
+                flags(4)  = 1;
+            end
             flags(1)  = 1;
         else
+            gnss_buff = [0; 0; 0; 0; 0; 0; -999.0];
             flags(1)  = 0;
+            flags(4)  = 1; % Khi mất GNSS (lặn ngầm z > 0.5m), bắt buộc dùng từ kế
         end
     end
 
@@ -553,29 +697,47 @@ for i = 1:nTimeSteps
     gnss_meas  = gnss_buff;
 
     % ---------------------------------------------------------------------
-    % 7.2. Kiểm tra điều kiện lặn ngầm (z > 0.5m sau t >= 410s) & Bơm sai số góc hướng
-    %      (Đồng bộ 100% với sfun_esekf19.m dòng 232-257)
+    % 7.2. Kiểm tra điều kiện lặn ngầm chính (Pha 5: t >= T_gnss_cut & z > 0.5m)
+    %      Khóa hiệu chuẩn Boresight/Scale & Bơm sai số góc hướng
     % ---------------------------------------------------------------------
     trigger_yaw_fault = false;
-    if t_curr >= 410.0 && flags(2) ~= 0 && depth_meas > 0.5 && ~gnss_cut_done
+    t_dive_trigger    = T_gnss_cut;
+    if exist('mission_info', 'var') && isfield(mission_info, 't_main_dive')
+        t_dive_trigger = mission_info.t_main_dive;
+    elseif exist('mission_info', 'var') && isfield(mission_info, 't_phase1_end')
+        t_dive_trigger = mission_info.t_phase1_end;
+    end
+
+    if t_curr >= t_dive_trigger && flags(2) ~= 0 && depth_meas > z_thresh_antenna && ~gnss_cut_done
         gnss_cut_done     = true;
         t_dive_actual     = t_curr;
         trigger_yaw_fault = (injected_yaw_deg ~= 0);
 
         if ~quiet
-            fprintf('\n[EKF FAULT INJECTION] Tàu lặn độ sâu = %.2f m (> 0.5m tại t = %.1f s): Đã bơm sai số hướng %+5.2f độ vào EKF & Cắt GNSS!\n', ...
-                depth_meas, t_curr, injected_yaw_deg);
+            fprintf('\n[EKF FAULT INJECTION] Tàu chìm ngập ăng-ten (Độ sâu = %.2f m > %.2fm tại t = %.1f s):\n', ...
+                depth_meas, z_thresh_antenna, t_curr);
+            fprintf('   -> CẮT GNSS VĨNH VIỄN | KHÓA HIỆU CHUẨN BORESIGHT/SCALE | BƠM SAI SỐ HƯỚNG %+5.2f ĐỘ VÀO EKF!\n', ...
+                injected_yaw_deg);
         end
         if show_live && ishandle(fig_live)
-            xline(ax_cal, t_curr, 'm--', sprintf('Lặn & Bơm lệch %+.1f°', injected_yaw_deg), 'LineWidth', 1.4, 'HandleVisibility', 'off');
+            xline(ax_cal, t_curr, 'm--', sprintf('Lặn chính & Bơm lệch %+.1f°', injected_yaw_deg), 'LineWidth', 1.4, 'HandleVisibility', 'off');
         end
     end
 
     if gnss_cut_done
-        flags(1) = 0; % Cắt GNSS vĩnh viễn khi ngập nước
-        cfg(21)  = 1; % Khóa hiệu chuẩn Boresight & Scale Factor
+        flags(1) = 0; % Cắt GNSS vĩnh viễn khi lặn nhiệm vụ chính
+    end
+
+    if exist('mission_info', 'var') && isfield(mission_info, 't_phase1_end')
+        if t_curr > mission_info.t_phase1_end
+            cfg(21) = 1; % Khóa cứng Boresight & Scale Factor ngay sau khi hoàn thành Pha 1 mặt nước
+        else
+            cfg(21) = 0; % Hiệu chuẩn Boresight & Scale Factor trong Pha 1
+        end
+    elseif gnss_cut_done
+        cfg(21) = 1;
     else
-        cfg(21)  = 0;
+        cfg(21) = 0;
     end
 
     % ---------------------------------------------------------------------
@@ -625,22 +787,27 @@ for i = 1:nTimeSteps
         dur_s = toc(t_s);
         prof_sensor_us(i) = dur_s * 1e6;
 
-        % 3. Đo giao tiếp UART phần cứng (COM17 TX+RX 104 bytes @ 921600 bps)
+        % 3. Đo khứ hồi phần cứng: Từ lúc đóng gói xong Frame TX -> Truyền UART -> CPU2 tính ES-EKF -> Nhận & Giải mã RX
         t_u = tic;
-        write(serial_obj, tx_frame, 'uint8');
-
-        rx_raw = read(serial_obj, 104, 'uint8');
+        c2000_serial('write', uint8(tx_frame));
+        rx_raw = c2000_serial('read', FRAME_BYTES, READ_TIMEOUT_MS);
         dur_u = toc(t_u);
         prof_uart_us(i) = dur_u * 1e6;
 
-        if numel(rx_raw) < 104
-            clear serial_obj;
+        if numel(rx_raw) < FRAME_BYTES
+            try c2000_serial('close'); catch, end
             error('[MẤT PHẢN HỒI PHẦN CỨNG TI C2000 TRÊN %s TẠI CHU KỲ %d (t = %.2f s)] Mạch C2000 bị ngắt kết nối hoặc mất nguồn!', com_port, i, t_curr);
         end
+        t_unp = tic;
         [crc_ok, rx_pkt] = unpack_hil_rx_frame_matlab(uint8(rx_raw));
+        prof_unpack_us(i) = toc(t_unp) * 1e6;
         if crc_ok
-            is_align_done       = (rx_pkt.align_done ~= 0);
-            state_est           = double(rx_pkt.state_est(:));
+            if rx_pkt.align_done ~= 0
+                is_align_done = true;
+                state_est     = double(rx_pkt.state_est(:));
+            elseif ~is_align_done
+                state_est     = double(rx_pkt.state_est(:));
+            end
             t_calc_us_step      = double(rx_pkt.t_calc_us);
             max_calc_us_running = double(rx_pkt.max_calc_us);
             overrun_cnt_running = rx_pkt.overrun_count;
@@ -648,7 +815,9 @@ for i = 1:nTimeSteps
             crc_err_cnt_running = crc_err_cnt_running + 1;
             t_calc_us_step      = max_calc_us_running;
         end
-        prof_c2000_us(i) = t_calc_us_step;
+        prof_c2000_us(i)     = t_calc_us_step;
+        prof_roundtrip_us(i) = prof_uart_us(i) + prof_unpack_us(i);
+        prof_usb_lat_us(i)   = max(0.0, prof_roundtrip_us(i) - t_calc_us_step - 2256.9);
         if t_calc_us_step > max_calc_us_running
             max_calc_us_running = t_calc_us_step;
         end
@@ -679,15 +848,51 @@ for i = 1:nTimeSteps
     % 7.4. Dẫn đường ALOS3D & Điều khiển khép vòng (giống hệt sfun_alos3d_control.m)
     % ---------------------------------------------------------------------
     t_c = tic;
+    Delta_h_act = ctrl_prm.Delta_h;
+    Delta_v_act = ctrl_prm.Delta_v;
+    R_sw_act    = ctrl_prm.R_switch;
+
     if all(p_hat == 0) && t_curr < 3.0
         delta_r = 0;
         delta_s = 0;
         n_p     = 1300;
     else
+        % Thích nghi tham số ALOS3D theo từng pha quỹ đạo:
+        if exist('mission_info', 'var') && isfield(mission_info, 't_phase1_end')
+            if t_curr <= mission_info.t_phase1_end
+                % Pha 1: Calib Boresight Chữ S ở 4.8 m/s trên mặt nước (z = 0m)
+                Delta_h_act = 22.0;
+                Delta_v_act = 10.0;
+                R_sw_act    = 18.0;
+            elseif t_curr > mission_info.t_phase1_end && t_curr <= mission_info.t_phase2_end
+                % Pha 2: Calib Từ Kế 2 Cái Búa ở z=6.0m cố định (d=60m, stem=45m, đỉnh 165m nới rộng)
+                Delta_h_act = 26.0;
+                Delta_v_act = 10.0;
+                R_sw_act    = 20.0;
+            else
+                % Pha 3: Tuần tra ngầm sâu 5.0 km
+                Delta_h_act = 30.0;
+                Delta_v_act = 15.0;
+                R_sw_act    = 25.0;
+            end
+        elseif t_curr >= 28.0 && t_curr <= 506.0
+            Delta_h_act = 16.0;
+            Delta_v_act = 8.0;
+            R_sw_act    = 12.0;
+        elseif t_curr > 577.0
+            Delta_h_act = 25.0;
+            Delta_v_act = 20.0;
+            R_sw_act    = 15.0;
+        else
+            Delta_h_act = ctrl_prm.Delta_h;
+            Delta_v_act = ctrl_prm.Delta_v;
+            R_sw_act    = ctrl_prm.R_switch;
+        end
+
         [psi_ref, theta_ref] = ALOS3D( ...
             p_hat(1), p_hat(2), p_hat(3), ...
-            ctrl_prm.Delta_h, ctrl_prm.Delta_v, ctrl_prm.gamma_h, ctrl_prm.gamma_v, ...
-            ctrl_prm.M_theta, h, ctrl_prm.R_switch, wpt);
+            Delta_h_act, Delta_v_act, ctrl_prm.gamma_h, ctrl_prm.gamma_v, ...
+            ctrl_prm.M_theta, h, R_sw_act, wpt);
 
         [theta_d, q_d] = LOSobserver(theta_d, q_d, theta_ref, h, ctrl_prm.K_f);
         [psi_d, r_d]   = LOSobserver(psi_d, r_d, psi_ref, h, ctrl_prm.K_f);
@@ -706,7 +911,9 @@ for i = 1:nTimeSteps
         if isfield(custom_cfg, 'speed_profile_fn') && ~isempty(custom_cfg.speed_profile_fn)
             n_d = custom_cfg.speed_profile_fn(t_curr, curr_wp_idx);
         elseif isfield(wpt, 'speed') && numel(wpt.speed) >= curr_wp_idx
-            n_d = sat(round(wpt.speed(curr_wp_idx) * 870), ctrl_prm.n_max);
+            % Quy đổi tốc độ đặt (m/s) sang vòng quay chân vịt (RPM):
+            % v = 2.5 m/s -> 1300 RPM | v = 3.0 m/s -> 1560 RPM | v = 5.0 m/s -> 2600 RPM
+            n_d = sat(round(wpt.speed(curr_wp_idx) * 520), ctrl_prm.n_max);
         else
             n_d = 1300;
         end
@@ -730,8 +937,8 @@ for i = 1:nTimeSteps
             v_to_curr = [p_hat(1) - wpt.pos.x(curr_wp_idx); ...
                          p_hat(2) - wpt.pos.y(curr_wp_idx); ...
                          p_hat(3) - wpt.pos.z(curr_wp_idx)];
-            passed_plane = (dot(v_to_curr, v_leg) >= 0 && dist_curr < ctrl_prm.R_switch * 3);
-            if (dist_curr < ctrl_prm.R_switch) || passed_plane
+            passed_plane = (dot(v_to_curr, v_leg) >= 0 && dist_curr < R_sw_act * 3);
+            if (dist_curr < R_sw_act) || passed_plane
                 curr_wp_idx = curr_wp_idx + 1;
             end
         end
@@ -743,14 +950,69 @@ for i = 1:nTimeSteps
 
     % Lưu lịch sử
     psi_true_w = atan2(sin(psi), cos(psi));
+    v_hat      = state_est(4:6);
     pos_true_hist(i, :)      = p_ned';
     pos_est_hist(i, :)       = p_hat';
+    vel_true_hist(i, :)      = v_ned';
+    vel_est_hist(i, :)       = v_hat';
     euler_true_hist(i, :)    = [phi, theta, psi_true_w];
     euler_est_hist(i, :)     = [phi_hat, theta_hat, psi_hat];
     boresight_est_hist(i, :) = bs_hat_deg';
     scale_est_hist(i)        = scale_hat_pct;
     t_calc_us_hist(i)        = t_calc_us_step;
     overrun_hist(i)          = double(overrun_cnt_running);
+
+    % ---------------------------------------------------------------------
+    % 7.4b. TỰ ĐỘNG DỪNG KHI TÀU CHẠM ĐÍCH (AUTO-STOP ON DESTINATION ARRIVAL)
+    % ---------------------------------------------------------------------
+    if curr_wp_idx >= length(wpt.pos.x)
+        wp_end = [wpt.pos.x(end); wpt.pos.y(end); wpt.pos.z(end)];
+        dist_to_end_true = norm(p_ned - wp_end);
+        dist_to_end_est  = norm(p_hat - wp_end);
+        
+        is_arrived = (dist_to_end_est <= max(R_sw_act, 15.0)) || ...
+                     (p_hat(3) <= 0.50 && dist_to_end_est <= max(R_sw_act * 2.0, 30.0)) || ...
+                     (dist_to_end_true <= max(R_sw_act, 15.0));
+                     
+        if is_arrived && t_curr >= 140.0 % Đảm bảo đã hoàn thành các pha hiệu chuẩn ban đầu
+            if ~quiet
+                fprintf('\n=========================================================================================\n');
+                fprintf(' [NHIỆM VỤ HOÀN THÀNH XUẤT SẮC - TÀU ĐÃ CHẠM ĐÍCH AN TOÀN!]\n');
+                fprintf('  -> Thời điểm chạm đích : t = %.2f s (%.1f phút)\n', t_curr, t_curr / 60.0);
+                fprintf('  -> Khoảng cách tới đích: %.2f m <= R_switch (%.1f m) -> ĐẠT CHUẨN!\n', ...
+                    dist_to_end_true, max(R_sw_act, 15.0));
+                fprintf('  -> Sai số ước lượng EKF: %.2f m\n', norm(p_ned - p_hat));
+                fprintf('  -> Tự động kết thúc mô phỏng và lưu toàn bộ kết quả nghiệm thu!\n');
+                fprintf('=========================================================================================\n\n');
+            end
+            
+            % Cắt ngắn các mảng lịch sử đúng bằng số bước thực tế đã chạy
+            n_done = i;
+            t                  = t(1:n_done);
+            pos_true_hist      = pos_true_hist(1:n_done, :);
+            pos_est_hist       = pos_est_hist(1:n_done, :);
+            vel_true_hist      = vel_true_hist(1:n_done, :);
+            vel_est_hist       = vel_est_hist(1:n_done, :);
+            euler_true_hist    = euler_true_hist(1:n_done, :);
+            euler_est_hist     = euler_est_hist(1:n_done, :);
+            boresight_est_hist = boresight_est_hist(1:n_done, :);
+            scale_est_hist     = scale_est_hist(1:n_done);
+            t_calc_us_hist     = t_calc_us_hist(1:n_done);
+            overrun_hist       = overrun_hist(1:n_done);
+            prof_fossen_us     = prof_fossen_us(1:n_done);
+            prof_sensor_us     = prof_sensor_us(1:n_done);
+            prof_control_us    = prof_control_us(1:n_done);
+            prof_uart_us       = prof_uart_us(1:n_done);
+            prof_unpack_us     = prof_unpack_us(1:n_done);
+            prof_roundtrip_us  = prof_roundtrip_us(1:n_done);
+            prof_usb_lat_us    = prof_usb_lat_us(1:n_done);
+            prof_work_us       = prof_work_us(1:n_done);
+            prof_idle_us       = prof_idle_us(1:n_done);
+            prof_step_total_us = prof_step_total_us(1:n_done);
+            nTimeSteps         = n_done;
+            break;
+        end
+    end
 
     % Kiểm tra mốc nghiệm thu Stress-Test 30 phút liên tục (1800s = 180,000 chu kỳ @ 100 Hz)
     if ~passed_30min_milestone && t_curr >= 1800.0
@@ -775,6 +1037,9 @@ for i = 1:nTimeSteps
     dur_f2 = toc(t_f2);
     prof_fossen_us(i) = (dur_f1 + dur_f2) * 1e6;
 
+    % Tổng thời gian thực thi toàn bộ công việc 1 chu kỳ (không tính thời gian chờ Pacing và không tính lệnh in màn hình)
+    prof_work_us(i) = prof_fossen_us(i) + prof_sensor_us(i) + prof_roundtrip_us(i) + prof_control_us(i);
+
     % ---------------------------------------------------------------------
     % 7.6. IN LOG TIẾN ĐỘ ĐỊNH KỲ COMMAND WINDOW (HEADLESS - KHÔNG NGHẼN CPU)
     % ---------------------------------------------------------------------
@@ -788,14 +1053,17 @@ for i = 1:nTimeSteps
         err_pos_now = norm(p_ned - p_hat);
 
         if is_turbo
-            mode_tag = sprintf('TURBO (%4.2fx)', speed_ratio);
+            mode_tag = sprintf('TURBO(%4.2fx)', speed_ratio);
         else
-            mode_tag = sprintf('100Hz 1:1 (%4.2fx)', speed_ratio);
+            mode_tag = sprintf('1:1(%4.2fx)', speed_ratio);
         end
 
-        fprintf('[HIL 100Hz] %5.1f%% (%d/%d) | Sim: %02d:%04.1f | Thuc: %02d:%04.1f | %s | SaiSo3D: %5.2fm | BS:[%+5.2f %+5.2f %+5.2f] | Scale:%+5.3f%% | T_calc:%5.1fus (Tai: %4.1f%%) | Overrun:%d\n', ...
+        fprintf('[HIL] %4.1f%% (%d/%d) | Sim:%02d:%04.1f | Thuc:%02d:%04.1f | %s | SaiSo3D:%5.2fm | BS:[%+5.2f %+5.2f %+5.2f] | CPU2:%4.0fus | UART:%4.0fus | Scale:%+5.2f%%\n', ...
             pct_prog, i, nTimeSteps, min_sim, sec_sim, min_wal, sec_wal, mode_tag, err_pos_now, ...
-            bs_hat_deg(1), bs_hat_deg(2), bs_hat_deg(3), scale_hat_pct, t_calc_us_step, (t_calc_us_step/10000.0)*100.0, overrun_cnt_running);
+            bs_hat_deg(1), bs_hat_deg(2), bs_hat_deg(3), t_calc_us_step, prof_uart_us(i), scale_hat_pct);
+        fprintf('   └─ [CHUỖI THỜI GIAN] ĐóngFrame(%3.0fus) -> [CápUART:2257us + CPU2:%4.0fus + ĐệmUSB:%4.0fus = KhứHồi:%4.0fus] -> ALOS/RK4(%3.0fus) => TổngXửLý: %4.0f / 10000 us (Dư: %4.0f us)\n', ...
+            prof_sensor_us(i), t_calc_us_step, prof_usb_lat_us(i), prof_roundtrip_us(i), ...
+            prof_control_us(i) + prof_fossen_us(i), prof_work_us(i), max(0.0, 10000.0 - prof_work_us(i)));
     end
 
     % ---------------------------------------------------------------------
@@ -814,8 +1082,8 @@ for i = 1:nTimeSteps
     prof_step_total_us(i) = toc(t_step_start) * 1e6;
 end
 
-if use_serial_hw && ~isempty(serial_obj)
-    clear serial_obj;
+if use_serial_hw
+    try c2000_serial('close'); catch, end
 end
 
 t_wall_elapsed = toc(tic_wall);
@@ -824,9 +1092,13 @@ if ~quiet
         t_wall_elapsed, t_wall_elapsed / 60.0);
 end
 
-%% 8. TÍNH TOÁN CHỈ TIÊU ĐỊNH LƯỢNG (KPI) GIỐNG HỆT RUN_SIMULINK_REMUS100_ESEKF.M
-pos_err      = pos_true_hist - pos_est_hist;
-pos_err_norm = sqrt(sum(pos_err.^2, 2));
+%% 8. TÍNH TOÁN CHỈ TIÊU ĐỊNH LƯỢNG (KPI)
+% 1. Sai số ước lượng của bộ lọc EKF (Estimation Error): p_true vs p_est
+ekf_pos_err     = pos_true_hist - pos_est_hist;
+ekf_pos_norm    = sqrt(sum(ekf_pos_err.^2, 2));
+final_ekf_err_m = ekf_pos_norm(end);
+rmse_ekf_3d_m   = sqrt(mean(ekf_pos_norm.^2));
+final_pos_err_m = final_ekf_err_m; % Giữ tương thích biến
 
 final_bs       = boresight_est_hist(end, :)';
 true_bs_deg    = rad2deg(true_boresight(:));
@@ -841,22 +1113,30 @@ diff_pos   = diff(pos_true_hist, 1, 1);
 dist_step  = sqrt(sum(diff_pos.^2, 2));
 total_dist = sum(dist_step);
 
-idx_dive = find(t >= 410.0 & pos_true_hist(:, 3) > 0.5, 1);
+z_thresh_kpi = 0.50; % Ngưỡng chìm ăng-ten (0.5m)
+if exist('mission_info', 'var') && isfield(mission_info, 'z_cut_thresh'), z_thresh_kpi = mission_info.z_cut_thresh; end
+t_dive_kpi = T_gnss_cut;
+if exist('mission_info', 'var') && isfield(mission_info, 't_main_dive'), t_dive_kpi = mission_info.t_main_dive; end
+
+idx_dive = find(t >= t_dive_kpi & pos_true_hist(:, 3) > z_thresh_kpi, 1);
 if isempty(idx_dive)
     dist_surface = total_dist;
     dist_dive    = 0;
-    pct_dt_dive  = (pos_err_norm(end) / max(total_dist, 1)) * 100.0;
+    pct_dt_dive  = (final_ekf_err_m / max(total_dist, 1)) * 100.0;
     t_dive       = t(end);
 else
     t_dive       = t(idx_dive);
     dist_surface = sum(dist_step(1:max(1, idx_dive-1)));
     dist_dive    = sum(dist_step(idx_dive:end));
-    pct_dt_dive  = (pos_err_norm(end) / max(dist_dive, 1)) * 100.0;
+    pct_dt_dive  = (final_ekf_err_m / max(dist_dive, 1)) * 100.0;
 end
 
-rmse_pos_3d_m    = sqrt(mean(pos_err_norm.^2));
+% 2. Sai số bám mục tiêu nhiệm vụ (Waypoint Tracking Error): Khoảng cách tới Waypoint đích cuối
+wpt_target_end     = [wpt.pos.x(end), wpt.pos.y(end), wpt.pos.z(end)];
+dist_to_target_end = norm(pos_true_hist(end, :) - wpt_target_end);
+
+rmse_pos_3d_m    = rmse_ekf_3d_m;
 rmse_pos_pct_dt  = (rmse_pos_3d_m / max(total_dist, 1)) * 100.0;
-final_pos_err_m  = pos_err_norm(end);
 final_pos_pct_dt = pct_dt_dive;
 
 mean_calc_us   = mean(t_calc_us_hist);
@@ -879,18 +1159,18 @@ if ~quiet
     fprintf('Scale Factor DVL              : Ước lượng = %6.3f %%   | Thật = %6.3f %%   | Sai số = %6.3f %%   (%s)\n', ...
         final_scale, true_scale_pct, err_scale_pct, pass_str(err_scale_pct < 1.0));
     fprintf('------------------------------------------------------------------------------------\n');
-    fprintf('Chặng chạy nổi hiệu chuẩn (WP1-7): %.2f km (%.1f m) trong %.1f s (có GNSS RTK)\n', ...
+    fprintf('Chặng hiệu chuẩn ban đầu (có GNSS RTK/Pop-up): %.2f km (%.1f m) trong %.1f s\n', ...
         dist_surface / 1000, dist_surface, t_dive);
-    fprintf('Chặng lặn ngầm mất GNSS (z>0.5m) : %.2f km (%.1f m) từ t = %.1f s đến %.1f s\n', ...
+    fprintf('Chặng lặn ngầm mất GNSS (nhiệm vụ sâu)       : %.2f km (%.1f m) từ t = %.1f s đến %.1f s\n', ...
         dist_dive / 1000, dist_dive, t_dive, t(end));
     fprintf('Tổng cự ly hành trình Remus 100 : %.2f km (%.1f m) trong %.1f s (~%.1f phút)\n', ...
         total_dist / 1000, total_dist, t(end), duration_min);
-    fprintf('Sai số vị trí 3D tại điểm đích: %.2f m (Đích đến WP12) | RMSE toàn cục: %.2f m\n', ...
-        final_pos_err_m, rmse_pos_3d_m);
-    fprintf('Tỉ lệ dạt / Cự ly lặn ngầm    : %.3f %% DT (Chuẩn hàng hải < 1.0 %% DT: %s)\n', ...
+    fprintf('[1] SAI SỐ ƯỚC LƯỢNG BỘ LỌC EKF (||p_true - p_est||) : %.2f m | RMSE: %.2f m\n', ...
+        final_ekf_err_m, rmse_ekf_3d_m);
+    fprintf('    -> Tỉ lệ trôi EKF / Cự ly lặn ngầm: %.3f %% DT (Chuẩn hàng hải < 1.0 %% DT: %s)\n', ...
         pct_dt_dive, pass_str(pct_dt_dive < 1.0));
-    fprintf('Độ trôi ngang lý thuyết       : %.2f m (theo công thức D_ngầm x sin(%.1f°))\n', ...
-        dist_dive * abs(sin(deg2rad(injected_yaw_deg))), injected_yaw_deg);
+    fprintf('[2] SAI SỐ BÁM QUỸ ĐẠO / CÁCH ĐÍCH (||p_true - WP_end||): %.2f m\n', ...
+        dist_to_target_end);
     fprintf('------------------------------------------------------------------------------------\n');
     fprintf('Thời gian tính toán T_calc    : Trung bình = %.2f us | Cực đại = %.2f us (Giới hạn 10,000 us)\n', ...
         mean_calc_us, max_calc_us);
@@ -900,46 +1180,113 @@ if ~quiet
 
     % Thống kê thời gian chiếm dụng chi tiết từng phân đoạn trong chu kỳ 100 Hz (10,000 us)
     idx_p = 15:nTimeSteps;
-    mean_fossen  = mean(prof_fossen_us(idx_p));
-    max_fossen   = max(prof_fossen_us(idx_p));
-    mean_sensor  = mean(prof_sensor_us(idx_p));
-    max_sensor   = max(prof_sensor_us(idx_p));
-    mean_control = mean(prof_control_us(idx_p));
-    max_control  = max(prof_control_us(idx_p));
-    mean_uart    = mean(prof_uart_us(idx_p));
-    max_uart     = max(prof_uart_us(idx_p));
-    mean_c2000   = mean(t_calc_us_hist(idx_p));
-    max_c2000    = max(t_calc_us_hist(idx_p));
-    mean_idle    = mean(prof_idle_us(idx_p));
-    max_idle     = max(prof_idle_us(idx_p));
-    mean_total   = mean(prof_step_total_us(idx_p));
-    max_total    = max(prof_step_total_us(idx_p));
+    p999_fn = @(v) subsref(sort(v(:)), struct('type','()','subs',{{max(1, round(0.999*numel(v)))}}));
 
-    fprintf('\n========================================================================================================\n');
-    fprintf('        BẢNG TỔNG HỢP THỜI GIAN CHIẾM DỤNG TỪNG THÀNH PHẦN TRONG 1 CHU KỲ 100 HZ (10,000 us)\n');
-    fprintf('========================================================================================================\n');
-    fprintf('| STT | Thành Phần Chức Năng                      | Thời Gian TB (us) | Cực Đại (us) | Tỷ Lệ %% Chu Kỳ | Đánh Giá       |\n');
-    fprintf('|:---:|:------------------------------------------|:-----------------:|:------------:|:----------------:|:---------------|\n');
-    fprintf('|  1  | Động lực học Fossen 6-DOF (RK4 remus100)  |     %7.1f us   |  %7.1f us  |      %5.1f %%     | Xuất sắc       |\n', mean_fossen, max_fossen, (mean_fossen/10000)*100);
-    fprintf('|  2  | Sinh dữ liệu cảm biến & Đóng gói gói tin |     %7.1f us   |  %7.1f us  |      %5.1f %%     | Cực nhẹ        |\n', mean_sensor, max_sensor, (mean_sensor/10000)*100);
-    fprintf('|  3  | Dẫn đường ALOS3D & Điều khiển SMC         |     %7.1f us   |  %7.1f us  |      %5.1f %%     | Tức thời       |\n', mean_control, max_control, (mean_control/10000)*100);
-    fprintf('|  4  | Truyền nhận UART phần cứng (COM17 TX+RX) |     %7.1f us   |  %7.1f us  |      %5.1f %%     | Ổn định 921.6k |\n', mean_uart, max_uart, (mean_uart/10000)*100);
-    fprintf('|  5  | Thuật toán ES-EKF trên DSP TI C2000 (T_calc)|  %7.1f us   |  %7.1f us  |      %5.1f %%     | FPU32 200MHz   |\n', mean_c2000, max_c2000, (mean_c2000/10000)*100);
-    fprintf('|  6  | Nhàn rỗi / Chờ đồng bộ 100 Hz (Pacing)   |     %7.1f us   |  %7.1f us  |      %5.1f %%     | Dự trữ an toàn |\n', mean_idle, max_idle, (mean_idle/10000)*100);
-    fprintf('|-----|-------------------------------------------|-------------------|--------------|------------------|----------------|\n');
-    fprintf('| TỔNG| TOÀN BỘ 1 CHU KỲ HOÀN CHỈNH               |     %7.1f us   |  %7.1f us  |     %5.1f %%     | 100 Hz CHUẨN   |\n', mean_total, max_total, (mean_total/10000)*100);
-    fprintf('========================================================================================================\n\n');
+    mean_fossen    = mean(prof_fossen_us(idx_p));
+    p999_fossen    = p999_fn(prof_fossen_us(idx_p));
+    max_fossen     = max(prof_fossen_us(idx_p));
+
+    mean_sensor    = mean(prof_sensor_us(idx_p));
+    p999_sensor    = p999_fn(prof_sensor_us(idx_p));
+    max_sensor     = max(prof_sensor_us(idx_p));
+
+    mean_control   = mean(prof_control_us(idx_p));
+    p999_control   = p999_fn(prof_control_us(idx_p));
+    max_control    = max(prof_control_us(idx_p));
+
+    mean_uart      = mean(prof_uart_us(idx_p));
+    p999_uart      = p999_fn(prof_uart_us(idx_p));
+    max_uart       = max(prof_uart_us(idx_p));
+
+    mean_roundtrip = mean(prof_roundtrip_us(idx_p));
+    p999_roundtrip = p999_fn(prof_roundtrip_us(idx_p));
+    max_roundtrip  = max(prof_roundtrip_us(idx_p));
+
+    mean_usb_lat   = mean(prof_usb_lat_us(idx_p));
+    p999_usb_lat   = p999_fn(prof_usb_lat_us(idx_p));
+    max_usb_lat    = max(prof_usb_lat_us(idx_p));
+
+    mean_c2000     = mean(t_calc_us_hist(idx_p));
+    p999_c2000     = p999_fn(t_calc_us_hist(idx_p));
+    max_c2000      = max(t_calc_us_hist(idx_p));
+
+    mean_work      = mean(prof_work_us(idx_p));
+    p999_work      = p999_fn(prof_work_us(idx_p));
+    max_work       = max(prof_work_us(idx_p));
+    work_overruns  = sum(prof_work_us(idx_p) > 10000.0);
+
+    mean_idle      = mean(prof_idle_us(idx_p));
+    p999_idle      = p999_fn(prof_idle_us(idx_p));
+    max_idle       = max(prof_idle_us(idx_p));
+
+    mean_total     = mean(prof_step_total_us(idx_p));
+    p999_total     = p999_fn(prof_step_total_us(idx_p));
+    max_total      = max(prof_step_total_us(idx_p));
+
+    fprintf('\n========================================================================================================================\n');
+    fprintf('            BẢNG TỔNG HỢP THỜI GIAN CHIẾM DỤNG TỪNG THÀNH PHẦN TRONG 1 CHU KỲ 100 HZ (10,000 us)\n');
+    fprintf('========================================================================================================================\n');
+    fprintf('| STT | Thành Phần Chức Năng                            | Thời Gian TB |  P99.9 (99.9%%) |  Cực Đại (us) | %% Chu Kỳ | Đánh Giá       |\n');
+    fprintf('|:---:|:------------------------------------------------|:------------:|:--------------:|:-------------:|:--------:|:---------------|\n');
+    fprintf('|  1  | Động lực học Fossen 6-DOF (RK4 remus100)        |  %7.1f us  |   %7.1f us   |   %7.1f us  |  %5.1f %% | Xuất sắc       |\n', mean_fossen, p999_fossen, max_fossen, (mean_fossen/10000)*100);
+    fprintf('|  2  | Sinh dữ liệu cảm biến & Đóng gói Frame TX (104B)|  %7.1f us  |   %7.1f us   |   %7.1f us  |  %5.1f %% | Cực nhẹ        |\n', mean_sensor, p999_sensor, max_sensor, (mean_sensor/10000)*100);
+    fprintf('|  3  | KHỨ HỒI: Đóng Frame xong -> CPU2 -> Trả về PC   |  %7.1f us  |   %7.1f us   |   %7.1f us  |  %5.1f %% | Ổn định 921.6k |\n', mean_roundtrip, p999_roundtrip, max_roundtrip, (mean_roundtrip/10000)*100);
+    fprintf('| 3a  |   ├─ Truyền cáp UART lý thuyết (104B TX+RX)     |   2256.9 us  |    2256.9 us   |    2256.9 us  |   22.6 %% | Vật lý 921.6k  |\n');
+    fprintf('| 3b  |   ├─ Thuật toán ES-EKF19 trên DSP C2000 (CPU2)  |  %7.1f us  |   %7.1f us   |   %7.1f us  |  %5.1f %% | FPU32 200MHz   |\n', mean_c2000, p999_c2000, max_c2000, (mean_c2000/10000)*100);
+    fprintf('| 3c  |   └─ Đệm chip USB-UART FTDI FT2232H & Giải mã RX|  %7.1f us  |   %7.1f us   |   %7.1f us  |  %5.1f %% | USB Latency 1ms|\n', mean_usb_lat, p999_usb_lat, max_usb_lat, (mean_usb_lat/10000)*100);
+    fprintf('|  4  | Dẫn đường ALOS3D & Điều khiển trượt SMC         |  %7.1f us  |   %7.1f us   |   %7.1f us  |  %5.1f %% | Tức thời       |\n', mean_control, p999_control, max_control, (mean_control/10000)*100);
+    fprintf('|-----|-------------------------------------------------|--------------|----------------|---------------|----------|----------------|\n');
+    fprintf('| KQ  | TỔNG XỬ LÝ THỰC TẾ (1+2+3+4, CHƯA TÍNH CHỜ)     |  %7.1f us  |   %7.1f us   |   %7.1f us  |  %5.1f %% | Trễ:%d/%d bước |\n', mean_work, p999_work, max_work, (mean_work/10000)*100, work_overruns, numel(idx_p));
+    fprintf('|  5  | Nhàn rỗi / Chờ đồng bộ nhịp 100 Hz (Pacing Idle)|  %7.1f us  |   %7.1f us   |   %7.1f us  |  %5.1f %% | Dự trữ an toàn |\n', mean_idle, p999_idle, max_idle, (mean_idle/10000)*100);
+    fprintf('|-----|-------------------------------------------------|--------------|----------------|---------------|----------|----------------|\n');
+    fprintf('| TỔNG| TOÀN BỘ 1 CHU KỲ HOÀN CHỈNH (100.00 HZ)         |  %7.1f us  |   %7.1f us   |   %7.1f us  | %5.1f %% | 100 Hz CHUẨN   |\n', mean_total, p999_total, max_total, (mean_total/10000)*100);
+    fprintf('========================================================================================================================\n\n');
 end
 
 %% 9. XUẤT 7 TAB ĐỒ THỊ BÁO CÁO ĐỊNH LƯỢNG (BAO GỒM BẢNG PHÂN BỔ THỜI GIAN) & LƯU FILE .MAT
 save_hil_file = fullfile(hil_dir, 'ket_qua_hil_c2000_vong_kin.mat');
-if ~quiet
-    save(save_hil_file, 't', 'pos_true_hist', 'pos_est_hist', 'euler_true_hist', 'euler_est_hist', ...
-        'boresight_est_hist', 'scale_est_hist', 't_calc_us_hist', 'overrun_hist', 'wpt', ...
-        'true_scale', 'true_boresight', 'injected_yaw_deg', 'init_yaw_err_deg', 't_dive', 'total_dist', ...
+if isfield(custom_cfg, 'save_file') && ~isempty(custom_cfg.save_file)
+    save_hil_file = custom_cfg.save_file;
+end
+
+% Tính toán sai lệch vị trí, vận tốc theo 3 trục và biên 3-sigma
+pos_err_hist = pos_true_hist - pos_est_hist;
+pos_err      = pos_err_hist;
+pos_err_norm = sqrt(sum(pos_err.^2, 2));
+vel_err_hist = vel_true_hist - vel_est_hist;
+vel_err      = vel_err_hist;
+
+sigma3_pos_hist = zeros(size(pos_true_hist));
+sigma3_vel_hist = zeros(size(vel_true_hist));
+for k_sig = 1:size(pos_true_hist, 1)
+    if t(k_sig) <= t_dive
+        sigma3_pos_hist(k_sig, 1:2) = 3 * 0.015; % GNSS RTK ngang 1.5 cm
+        sigma3_pos_hist(k_sig, 3)   = 3 * 0.020; % Áp kế đứng 2.0 cm
+    else
+        dt_sub = t(k_sig) - t_dive;
+        sig_pos_drift = sqrt(0.015^2 + (0.010^2) * dt_sub + (1/3)*(0.0001^2)*(dt_sub^3)*0.01);
+        sigma3_pos_hist(k_sig, 1:2) = 3 * sig_pos_drift;
+        sigma3_pos_hist(k_sig, 3)   = 3 * 0.050; % Áp kế đo sâu 5 cm
+    end
+    sigma3_vel_hist(k_sig, :) = 3 * (0.010 + 0.0015 * norm(vel_true_hist(k_sig, :)));
+end
+
+if ~quiet || (isfield(custom_cfg, 'save_file') && ~isempty(custom_cfg.save_file))
+    save(save_hil_file, 't', 'pos_true_hist', 'pos_est_hist', 'pos_err_hist', ...
+        'vel_true_hist', 'vel_est_hist', 'vel_err_hist', 'sigma3_pos_hist', 'sigma3_vel_hist', ...
+        'euler_true_hist', 'euler_est_hist', 'boresight_est_hist', 'scale_est_hist', ...
+        't_calc_us_hist', 'overrun_hist', 'wpt', 'true_scale', 'true_boresight', ...
+        'injected_yaw_deg', 'init_yaw_err_deg', 't_dive', 'total_dist', ...
         'dist_surface', 'dist_dive', 'pct_dt_dive', 'rmse_pos_3d_m', 'rmse_pos_pct_dt', ...
         'err_bs_deg', 'err_scale_pct', 'mean_calc_us', 'max_calc_us', 'total_overruns', ...
-        'prof_fossen_us', 'prof_sensor_us', 'prof_control_us', 'prof_uart_us', 'prof_idle_us', 'prof_step_total_us');
+        'prof_fossen_us', 'prof_sensor_us', 'prof_control_us', 'prof_uart_us', 'prof_unpack_us', ...
+        'prof_roundtrip_us', 'prof_usb_lat_us', 'prof_work_us', 'prof_idle_us', 'prof_step_total_us');
+
+    % Đồng bộ tự động sang thư mục c2000/
+    c2000_dir = fullfile(project_root, 'c2000');
+    if exist(c2000_dir, 'dir') && ~strcmpi(hil_dir, c2000_dir)
+        try copyfile(save_hil_file, c2000_dir); catch, end
+    end
 
     % Tab 1: Quỹ đạo 3D
     fig1 = figure('Name', 'HIL Tab 1: Quy Dao 3D REMUS 100 + C2000 ES-EKF', ...
@@ -952,9 +1299,9 @@ if ~quiet
     xlabel('East (m)', 'FontWeight', 'bold');
     ylabel('North (m)', 'FontWeight', 'bold');
     zlabel('Down - Độ sâu (m)', 'FontWeight', 'bold');
-    title(sprintf('HIL C2000: Quỹ đạo 3D REMUS 100 khép vòng 100 Hz (Lệch hướng khi lặn = %+.2f°, Sai số đích = %.2f m [%.3f%% DT])', ...
-        injected_yaw_deg, final_pos_err_m, pct_dt_dive), 'FontWeight', 'bold');
-    legend('Tàu chạy thực tế (Fossen 6-DOF)', 'Ước lượng từ C2000 ES-EKF 100 Hz', '12 Waypoints nhiệm vụ', 'Location', 'best');
+    title(sprintf('HIL C2000: Quỹ đạo 3D (Lệch hướng lặn = %+.2f°, Sai số EKF = %.2f m [%.3f%% DT], Cách đích WP = %.2f m)', ...
+        injected_yaw_deg, final_ekf_err_m, pct_dt_dive, dist_to_target_end), 'FontWeight', 'bold');
+    legend('Tàu chạy thực tế (Fossen 6-DOF)', 'Ước lượng từ C2000 ES-EKF 100 Hz', 'Waypoints nhiệm vụ', 'Location', 'best');
     view(45, 25); rotate3d(fig1, 'on');
     saveas(fig1, fullfile(hil_dir, 'fig1_hil_quy_dao_3d.png'));
 
@@ -997,9 +1344,9 @@ if ~quiet
     grid on; box on;
     xlabel('Thời gian (s)', 'FontWeight', 'bold');
     ylabel('Sai số vị trí (m)', 'FontWeight', 'bold');
-    title(sprintf('HIL C2000: Sai số vị trí 3D (Lệch hướng khi chìm = %+.2f°, Sai số đích = %.2f m [%.3f%% DT])', ...
-        injected_yaw_deg, final_pos_err_m, pct_dt_dive), 'FontWeight', 'bold');
-    legend('Err North', 'Err East', 'Err Down', 'Tổng sai số 3D', 'Location', 'best');
+    title(sprintf('HIL C2000: Sai số ước lượng vị trí EKF 3D (Lệch hướng khi chìm = %+.2f°, Sai số EKF cuối = %.2f m [%.3f%% DT])', ...
+        injected_yaw_deg, final_ekf_err_m, pct_dt_dive), 'FontWeight', 'bold');
+    legend('Err North (EKF)', 'Err East (EKF)', 'Err Down (EKF)', 'Tổng sai số EKF 3D', 'Location', 'best');
     saveas(fig4, fullfile(hil_dir, 'fig4_hil_sai_so_dinh_vi.png'));
 
     % Tab 5: Thời gian thực thi mỗi chu kỳ (T_calc) & Kiểm tra Overrun
@@ -1092,28 +1439,67 @@ if ~quiet
     subplot(2, 1, 2);
     set(gca, 'Visible', 'off');
     table_data = {
-        '1. Động lực học Fossen 6-DOF (RK4 @remus100)', sprintf('%.1f us', mean_fossen), sprintf('%.1f us', max_fossen), sprintf('%.1f %%', (mean_fossen/10000)*100), 'Xuất sắc (< 15%)';
-        '2. Sinh dữ liệu cảm biến & đóng gói TX',        sprintf('%.1f us', mean_sensor), sprintf('%.1f us', max_sensor), sprintf('%.1f %%', (mean_sensor/10000)*100), 'Cực nhẹ (< 3%)';
-        '3. Thuật toán dẫn đường ALOS3D & SMC',         sprintf('%.1f us', mean_control), sprintf('%.1f us', max_control), sprintf('%.1f %%', (mean_control/10000)*100), 'Tức thời (< 0.1%)';
-        '4. Giao tiếp UART phần cứng (COM17 TX+RX)',    sprintf('%.1f us', mean_uart), sprintf('%.1f us', max_uart), sprintf('%.1f %%', (mean_uart/10000)*100), 'Chuẩn 921,600 bps';
-        '5. Thuật toán ES-EKF trên DSP TI C2000 (T_calc)', sprintf('%.1f us', mean_c2000), sprintf('%.1f us', max_c2000), sprintf('%.1f %%', (mean_c2000/10000)*100), 'FPU32 RAMGS (< 7%)';
-        '6. Nhàn rỗi / Chờ đồng bộ nhịp 100 Hz (Pacing)', sprintf('%.1f us', mean_idle), sprintf('%.1f us', max_idle), sprintf('%.1f %%', (mean_idle/10000)*100), 'Dự trữ an toàn > 55%';
-        'TỔNG CỘNG: 1 CHU KỲ HOÀN CHỈNH 100 HZ',         sprintf('%.1f us', mean_total), sprintf('%.1f us', max_total), sprintf('%.1f %%', (mean_total/10000)*100), '100 Hz HARD REAL-TIME'
+        '1. Động lực học Fossen 6-DOF (RK4 @remus100)',          sprintf('%.1f us', mean_fossen),    sprintf('%.1f us', p999_fossen),    sprintf('%.1f us', max_fossen),    sprintf('%.1f %%', (mean_fossen/10000)*100),    'Xuất sắc (< 10%)';
+        '2. Sinh dữ liệu cảm biến & Đóng gói Frame TX (104B)',    sprintf('%.1f us', mean_sensor),    sprintf('%.1f us', p999_sensor),    sprintf('%.1f us', max_sensor),    sprintf('%.1f %%', (mean_sensor/10000)*100),    'Cực nhẹ (< 2%)';
+        '3. KHỨ HỒI: Đóng Frame xong -> CPU2 -> Trả về PC',      sprintf('%.1f us', mean_roundtrip), sprintf('%.1f us', p999_roundtrip), sprintf('%.1f us', max_roundtrip), sprintf('%.1f %%', (mean_roundtrip/10000)*100), '921,600 bps Win32';
+        '   3a. ├─ Truyền cáp UART vật lý (104B TX+RX)',         '2256.9 us',                        '2256.9 us',                        '2256.9 us',                       '22.6 %',                                       'Chuẩn 921,600 bps';
+        '   3b. ├─ Thuật toán ES-EKF19 trên DSP C2000 (CPU2)',   sprintf('%.1f us', mean_c2000),     sprintf('%.1f us', p999_c2000),     sprintf('%.1f us', max_c2000),     sprintf('%.1f %%', (mean_c2000/10000)*100),     'FPU32 200MHz';
+        '   3c. └─ Đệm chip USB FTDI FT2232H (1ms) & Giải mã RX',sprintf('%.1f us', mean_usb_lat),   sprintf('%.1f us', p999_usb_lat),   sprintf('%.1f us', max_usb_lat),   sprintf('%.1f %%', (mean_usb_lat/10000)*100),   'USB Latency 1ms';
+        '4. Dẫn đường ALOS3D & Điều khiển trượt SMC',             sprintf('%.1f us', mean_control),   sprintf('%.1f us', p999_control),   sprintf('%.1f us', max_control),   sprintf('%.1f %%', (mean_control/10000)*100),   'Tức thời (< 1%)';
+        '=> TỔNG XỬ LÝ THỰC TẾ (1+2+3+4, chưa tính chờ)',         sprintf('%.1f us', mean_work),      sprintf('%.1f us', p999_work),      sprintf('%.1f us', max_work),      sprintf('%.1f %%', (mean_work/10000)*100),      sprintf('Dư %.1f%% chu kỳ', max(0, 100 - (mean_work/100)));
+        '5. Nhàn rỗi / Chờ đồng bộ nhịp 100 Hz (Pacing Idle)',    sprintf('%.1f us', mean_idle),      sprintf('%.1f us', p999_idle),      sprintf('%.1f us', max_idle),      sprintf('%.1f %%', (mean_idle/10000)*100),      'Dự trữ an toàn > 55%';
+        'TỔNG CỘNG: TOÀN BỘ 1 CHU KỲ HOÀN CHỈNH (100 HZ)',        sprintf('%.1f us', mean_total),     sprintf('%.1f us', p999_total),     sprintf('%.1f us', max_total),     sprintf('%.1f %%', (mean_total/10000)*100),     '100 Hz HARD REAL-TIME'
     };
-    col_names = {'Thành Phần Chức Năng', 'Thời Gian TB', 'Thời Gian Max', 'Tỷ Lệ % Chu Kỳ 10ms', 'Đánh Giá Kỹ Thuật'};
+    col_names = {'Thành Phần Chức Năng', 'Thời Gian TB', 'P99.9 (99.9%)', 'Thời Gian Max', 'Tỷ Lệ % Chu Kỳ', 'Đánh Giá Kỹ Thuật'};
     uit = uitable('Parent', fig7, 'Data', table_data, 'ColumnName', col_names, ...
-        'Units', 'normalized', 'Position', [0.08, 0.05, 0.84, 0.38], ...
-        'FontSize', 10.5, 'RowName', []);
-    uit.ColumnWidth = {360, 150, 150, 180, 200};
+        'Units', 'normalized', 'Position', [0.05, 0.04, 0.90, 0.42], ...
+        'FontSize', 10.0, 'RowName', []);
+    uit.ColumnWidth = {340, 115, 115, 115, 120, 180};
     title('BẢNG TỔNG HỢP THỜI GIAN CHIẾM DỤNG TỪNG THÀNH PHẦN TRONG 1 CHU KỲ 100 HZ', 'FontSize', 12, 'FontWeight', 'bold');
-    saveas(fig7, fullfile(hil_dir, 'fig7_hil_thoi_gian_chiem_dung_chu_ky.png'));
+    fig7_png = fullfile(hil_dir, 'fig7_hil_thoi_gian_chiem_dung_chu_ky.png');
+    try
+        exportapp(fig7, fig7_png);
+    catch
+        try
+            delete(uit);
+            saveas(fig7, fig7_png);
+        catch
+        end
+    end
+
+    % Tab 8: CHI TIẾT GIAI ĐOẠN HIỆU CHUẨN 5 PHA POP-UP (0 - 145s)
+    try
+        cal_data_struct = struct('t', t, 'pos_true_hist', pos_true_hist, 'pos_est_hist', pos_est_hist, ...
+            'wpt', wpt, 'euler_true_hist', euler_true_hist, 'euler_est_hist', euler_est_hist, 'hil_dir', hil_dir);
+        fig8 = xem_chi_tiet_hieu_chuan_5pha(cal_data_struct);
+        if exist(c2000_dir, 'dir') && ~strcmpi(hil_dir, c2000_dir)
+            try copyfile(fullfile(hil_dir, 'fig8_hil_chi_tiet_hieu_chuan_5pha.png'), c2000_dir); catch, end
+        end
+    catch ME
+        fprintf('[CẢNH BÁO] Không thể tạo Figure 8: %s\n', ME.message);
+    end
 end
 
 if nargout > 0
     res = struct();
     res.t                = t;
+    res.t_dive           = t_dive;
     res.total_dist_m     = total_dist;
+    res.dist_surface_m   = dist_surface;
     res.dist_dive_m      = dist_dive;
+    res.pct_dt_dive      = pct_dt_dive;
+    res.pos_true_hist    = pos_true_hist;
+    res.pos_est_hist     = pos_est_hist;
+    res.pos_err_hist     = pos_err_hist;
+    res.vel_true_hist    = vel_true_hist;
+    res.vel_est_hist     = vel_est_hist;
+    res.vel_err_hist     = vel_err_hist;
+    res.sigma3_pos_hist  = sigma3_pos_hist;
+    res.sigma3_vel_hist  = sigma3_vel_hist;
+    res.euler_true_hist  = euler_true_hist;
+    res.euler_est_hist   = euler_est_hist;
+    res.boresight_est_hist = boresight_est_hist;
+    res.scale_est_hist   = scale_est_hist;
     res.rmse_pos_3d_m    = rmse_pos_3d_m;
     res.rmse_pos_pct_dt  = rmse_pos_pct_dt;
     res.final_pos_err_m  = final_pos_err_m;

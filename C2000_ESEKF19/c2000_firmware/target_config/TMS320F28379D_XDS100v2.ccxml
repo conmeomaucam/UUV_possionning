@@ -9,8 +9,16 @@
             <instance XML_version="1.2" href="drivers/tixds100v2cs_child.xml" id="drivers" xml="tixds100v2cs_child.xml" xmlpath="drivers"/>
             <platform XML_version="1.2" id="platform_0">
                 <instance XML_version="1.2" desc="TMS320F28379D" href="devices/f28379d.xml" id="TMS320F28379D" xml="f28379d.xml" xmlpath="devices"/>
+                <device XML_version="1.2" id="TMS320F28379D" partnum="TMS320F28379D" HW_revision="1" description="">
+                    <router XML_version="1.2" id="IcePick_C_0" HW_revision="1.0" isa="ICEPICK_C" description="ICEPick_C router">
+                        <subpath id="Subpath_0">
+                            <cpu XML_version="1.2" id="C28xx_CPU1" HW_revision="1.0" isa="TMS320C28XX" description="C28xx CPU">
+                                <property id="Slave Processor" Type="choicelist" Value="0"/>
+                            </cpu>
+                        </subpath>
+                    </router>
+                </device>
             </platform>
         </connection>
     </configuration>
 </configurations>
-

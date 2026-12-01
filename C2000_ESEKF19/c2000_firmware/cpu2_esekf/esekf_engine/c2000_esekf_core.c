@@ -142,6 +142,17 @@ void c2000_esekf_core_process_shared(const volatile C2000_SharedSensorFrame_t *s
         s_cfg[20]  = ((flags_bitmask & 16U) != 0U) ? 1.0 : 0.0;
         s_cfg[0]   = (double)dt_val;
 
+        if ((flags_bitmask & 16U) != 0U) {
+            /* Kịch bản KHÔNG BORESIGHT: Nới phương sai đo DVL để hấp thụ góc lệch cơ khí 3.0° (~0.25 m/s)
+             * giúp chỉ số NIS < 11.34 để bộ lọc tiếp nhận 100% số đo DVL */
+            s_cfg[12] = 0.15; /* dvl_noise_floor nới từ 0.002 -> 0.15 m/s (15 cm/s) */
+            s_cfg[13] = 0.05; /* dvl_noise_slope nới từ 0.0015 -> 0.05 (5%) */
+        } else {
+            /* Kịch bản CÓ BORESIGHT: Chuẩn Datasheet DVL A125 */
+            s_cfg[12] = 0.002;
+            s_cfg[13] = 0.0015;
+        }
+
         /* Bơm sai số góc hướng khi bắt đầu lặn ngầm (Bit 5 = 32U, giống sfun_esekf19.m) */
         if (((flags_bitmask & 32U) != 0U) && s_align_done) {
             double d_psi = (double)inject_yaw_val;

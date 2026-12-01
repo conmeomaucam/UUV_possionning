@@ -15,10 +15,23 @@ if all(p_hat == 0) && t_curr < 3.0
     delta_s = 0;
     ctrl_state.n_p = 1300;
 else
+    Delta_h_act = ctrl_prm.Delta_h;
+    Delta_v_act = ctrl_prm.Delta_v;
+    R_sw_act    = ctrl_prm.R_switch;
+    if isfield(prm, 'mission_info')
+        if t_curr <= prm.mission_info.t_phase1_end
+            Delta_h_act = 18.0; Delta_v_act = 10.0; R_sw_act = 14.0;
+        elseif t_curr > prm.mission_info.t_phase1_end && t_curr <= prm.mission_info.t_phase2_end
+            Delta_h_act = 16.0; Delta_v_act = 8.0; R_sw_act = 12.0;
+        else
+            Delta_h_act = 25.0; Delta_v_act = 20.0; R_sw_act = 15.0;
+        end
+    end
+
     [psi_ref, theta_ref] = ALOS3D( ...
         p_hat(1), p_hat(2), p_hat(3), ...
-        ctrl_prm.Delta_h, ctrl_prm.Delta_v, ctrl_prm.gamma_h, ctrl_prm.gamma_v, ...
-        ctrl_prm.M_theta, h, ctrl_prm.R_switch, wpt);
+        Delta_h_act, Delta_v_act, ctrl_prm.gamma_h, ctrl_prm.gamma_v, ...
+        ctrl_prm.M_theta, h, R_sw_act, wpt);
 
     [ctrl_state.theta_d, ctrl_state.q_d] = LOSobserver(ctrl_state.theta_d, ctrl_state.q_d, theta_ref, h, ctrl_prm.K_f);
     [ctrl_state.psi_d,   ctrl_state.r_d] = LOSobserver(ctrl_state.psi_d,   ctrl_state.r_d,   psi_ref,   h, ctrl_prm.K_f);

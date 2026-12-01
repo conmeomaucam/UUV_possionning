@@ -1,0 +1,12 @@
+"./app/c2000_cpu1_main.obj"
+"./common/src/F2837xD_CodeStartBranch.obj"
+"./common/src/c2000_bsp_sys.obj"
+"./common/src/c2000_shared_ipc.obj"
+"./common/src/device.obj"
+"./drivers/c2000_cla_preproc.obj"
+"./drivers/c2000_scia_driver.obj"
+"./drivers/c2000_vcu2_crc.obj"
+"../2837xD_FLASH_cpu1.cmd"
+"../driverlib.lib"
+"../driverlib_eabi.lib"
+-llibc.a

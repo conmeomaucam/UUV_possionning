@@ -18,6 +18,9 @@ rng(seed);
 
 prm = struct();
 prm.wpt              = wpt;
+if exist('mission_info', 'var')
+    prm.mission_info = mission_info;
+end
 prm.h                = 0.01; % Chu kỳ lấy mẫu chuẩn 100.0 Hz (10,000 us)
 prm.dt_dvl           = 0.20; % Chu kỳ cảm biến phụ trợ 5.0 Hz (mỗi 20 bước 100 Hz)
 prm.dvl_step         = 20;

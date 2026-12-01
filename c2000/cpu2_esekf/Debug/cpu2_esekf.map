@@ -1,0 +1,757 @@
+******************************************************************************
+             TMS320C2000 Linker PC v25.11.1                    
+******************************************************************************
+>> Linked Wed Nov 11 16:00:10 2026
+
+OUTPUT FILE NAME:   <cpu2_esekf.out>
+ENTRY POINT SYMBOL: "code_start"  address: 00080000
+
+
+MEMORY CONFIGURATION
+
+         name            origin    length      used     unused   attr    fill
+----------------------  --------  ---------  --------  --------  ----  --------
+PAGE 0:
+  RAMM0                 000000a2   0000035e  00000000  0000035e  RWIX
+  RAMLS0                00008000   00000800  00000000  00000800  RWIX
+  RAMGS_EXEC            00010000   0000bff8  0000a186  00001e72  RWIX
+  BEGIN                 00080000   00000002  00000002  00000000  RWIX
+  FLASHA                00080002   00001ffe  00000000  00001ffe  RWIX
+  FLASHB                00082000   00002000  0000056a  00001a96  RWIX
+  FLASHC                00084000   00002000  00000000  00002000  RWIX
+  FLASHD                00086000   00002000  00000000  00002000  RWIX
+  FLASHE                00088000   00008000  00000000  00008000  RWIX
+  FLASHF                00090000   00008000  000008fa  00007706  RWIX
+  FLASH_GHI             00098000   00018000  0000a186  0000de7a  RWIX
+  FLASHJ                000b0000   00008000  00000000  00008000  RWIX
+  FLASHK                000b8000   00002000  00000000  00002000  RWIX
+  FLASHL                000ba000   00002000  00000000  00002000  RWIX
+  FLASHM                000bc000   00002000  00000000  00002000  RWIX
+  FLASHN                000be000   00001ff0  00000000  00001ff0  RWIX
+  RESET                 003fffc0   00000002  00000000  00000002  RWIX
+
+PAGE 1:
+  BOOT_RSVD             00000002   000000a0  00000000  000000a0  RWIX
+  RAMM1                 00000400   000003f8  00000000  000003f8  RWIX
+  RAMLS_STACK           00008800   00002000  00001800  00000800  RWIX
+  RAMLS5                0000a800   00000800  00000639  000001c7  RWIX
+  RAMD0                 0000b000   00000800  000005a4  0000025c  RWIX
+  RAMD1                 0000b800   00000800  00000000  00000800  RWIX
+  RAMGS0                0000c000   00001000  00000000  00001000  RWIX
+  RAMGS1                0000d000   00001000  00000000  00001000  RWIX
+  RAMGS2                0000e000   00001000  00000000  00001000  RWIX
+  RAMGS3                0000f000   00001000  00000000  00001000  RWIX
+  CPU2TOCPU1RAM         0003f800   00000400  00000088  00000378  RWIX
+  CPU1TOCPU2RAM         0003fc00   00000400  00000088  00000378  RWIX
+
+
+SECTION ALLOCATION MAP
+
+ output                                  attributes/
+section   page    origin      length       input sections
+--------  ----  ----------  ----------   ----------------
+codestart 
+*          0    00080000    00000002     
+                  00080000    00000002     F2837xD_CodeStartBranch.obj (codestart)
+
+.cinit     0    00082548    00000026     
+                  00082548    0000000b     (.cinit..data.load) [load image, compression = lzss]
+                  00082553    00000001     --HOLE-- [fill = 0]
+                  00082554    00000006     (__TI_handler_table)
+                  0008255a    00000004     (.cinit..bss.1.load) [load image, compression = zero_init]
+                  0008255e    00000004     (.cinit..bss.2.load) [load image, compression = zero_init]
+                  00082562    0000000c     (__TI_cinit_table)
+
+.stack     1    00008800    00001800     UNINITIALIZED
+                  00008800    00001800     --HOLE--
+
+.reset     0    003fffc0    00000000     DSECT
+
+.init_array 
+*          0    00082000    00000000     UNINITIALIZED
+
+.data      1    0000a800    00000019     UNINITIALIZED
+                  0000a800    00000008     c2000_esekf_core.obj (.data)
+                  0000a808    00000006     device.obj (.data)
+                  0000a80e    00000006     rts2800_fpu32_eabi.lib : exit.c.obj (.data)
+                  0000a814    00000002                            : _lock.c.obj (.data:_lock)
+                  0000a816    00000002                            : _lock.c.obj (.data:_unlock)
+                  0000a818    00000001                            : errno.c.obj (.data)
+
+.const     0    00090000    000008fa     
+                  00090000    00000169     esekf19_align_data.obj (.const:.string:iv1)
+                  00090169    00000001     --HOLE-- [fill = 0]
+                  0009016a    00000014     esekf19_inject_error.obj (.const)
+                  0009017e    00000002     --HOLE-- [fill = 0]
+                  00090180    000000dc     rts2800_fpu32_eabi.lib : e_pow.c.obj (.const)
+                  0009025c    000000bf     driverlib_eabi.lib : flash.obj (.const:.string)
+                  0009031b    00000001     --HOLE-- [fill = 0]
+                  0009031c    00000084     rts2800_fpu32_eabi.lib : k_rem_pio2.c.obj (.const:ipio2)
+                  000903a0    00000020                            : k_rem_pio2.c.obj (.const:PIo2)
+                  000903c0    0000007c                            : e_asin.c.obj (.const)
+                  0009043c    00000004                            : k_rem_pio2.c.obj (.const:init_jk)
+                  00090440    00000074                            : e_acos.c.obj (.const)
+                  000904b4    0000000c     esekf19_dvl_model.obj (.const)
+                  000904c0    00000064     rts2800_fpu32_eabi.lib : e_rem_pio2.c.obj (.const)
+                  00090524    00000062     driverlib_eabi.lib : cputimer.obj (.const:.string)
+                  00090586    00000038     rts2800_fpu32_eabi.lib : k_sin.c.obj (.const)
+                  000905be    00000002     --HOLE-- [fill = 0]
+                  000905c0    00000060                            : e_exp.c.obj (.const)
+                  00090620    00000044     driverlib_eabi.lib : ipc.obj (.const:IPC_Instance)
+                  00090664    00000040     rts2800_fpu32_eabi.lib : k_tan.c.obj (.const:xxx)
+                  000906a4    0000001c                            : s_atan.c.obj (.const)
+                  000906c0    0000003c                            : k_cos.c.obj (.const)
+                  000906fc    0000002c                            : s_atan.c.obj (.const:aT)
+                  00090728    00000018     esekf19_align.obj (.const)
+                  00090740    0000002c     rts2800_fpu32_eabi.lib : k_rem_pio2.c.obj (.const)
+                  0009076c    00000028     c2000_shared_ipc.obj (.const:.string)
+                  00090794    00000028     esekf19_step.obj (.const)
+                  000907bc    00000026     esekf19_step.obj (.const:dv1$1)
+                  000907e2    0000001c     rts2800_fpu32_eabi.lib : s_scalbn.c.obj (.const)
+                  000907fe    00000002     --HOLE-- [fill = 0]
+                  00090800    00000020                            : e_atan2.c.obj (.const)
+                  00090820    00000018     gravity_fossen.obj (.const)
+                  00090838    00000010     rts2800_fpu32_eabi.lib : s_atan.c.obj (.const:atanhi)
+                  00090848    00000010                            : s_atan.c.obj (.const:atanlo)
+                  00090858    00000010     esekf19_init.obj (.const)
+                  00090868    0000000c     rts2800_fpu32_eabi.lib : e_sqrt.c.obj (.const)
+                  00090874    0000000c                            : s_ceil.c.obj (.const)
+                  00090880    0000000c                            : s_floor.c.obj (.const)
+                  0009088c    00000009     esekf19_step.obj (.const:.string:a$4)
+                  00090895    00000009     esekf19_align_data.obj (.const:.string:iv)
+                  0009089e    00000008     c2000_esekf_core.obj (.const:$P$T0$1)
+                  000908a6    00000008     c2000_esekf_core.obj (.const:$P$T1$2)
+                  000908ae    00000008     rts2800_fpu32_eabi.lib : e_pow.c.obj (.const:bp)
+                  000908b6    00000008     c2000_esekf_core.obj (.const)
+                  000908be    00000008     rts2800_fpu32_eabi.lib : e_pow.c.obj (.const:dp_h)
+                  000908c6    00000008                            : e_pow.c.obj (.const:dp_l)
+                  000908ce    00000008                            : e_exp.c.obj (.const:halF)
+                  000908d6    00000008                            : e_exp.c.obj (.const:ln2HI)
+                  000908de    00000008                            : e_exp.c.obj (.const:ln2LO)
+                  000908e6    00000008                            : k_tan.c.obj (.const)
+                  000908ee    00000004     norm.obj (.const)
+                  000908f2    00000004     rts2800_fpu32_eabi.lib : s_cos.c.obj (.const)
+                  000908f6    00000004                            : s_sin.c.obj (.const)
+
+.TI.ramfunc 
+*          0    00098000    0000a186     RUN ADDR = 00010000
+                  00098000    00000043     driverlib_eabi.lib : flash.obj (.TI.ramfunc:Flash_initModule)
+                  00098043    0000002c                        : flash.obj (.TI.ramfunc:Flash_setBankPowerMode)
+                  0009806f    00000024                        : flash.obj (.TI.ramfunc:Flash_setWaitstates)
+                  00098093    0000001d                        : flash.obj (.TI.ramfunc:Flash_setPumpPowerMode)
+                  000980b0    00000018                        : flash.obj (.TI.ramfunc:Flash_disableCache)
+                  000980c8    00000018                        : flash.obj (.TI.ramfunc:Flash_disablePrefetch)
+                  000980e0    00000017                        : flash.obj (.TI.ramfunc:Flash_enableCache)
+                  000980f7    00000017                        : flash.obj (.TI.ramfunc:Flash_enablePrefetch)
+                  0009810e    00000016                        : flash.obj (.TI.ramfunc:Flash_enableECC)
+                  00098124    0000000c     c2000_bsp_sys.obj (.TI.ramfunc)
+                  00098130    00000004     driverlib_eabi.lib : sysctl.obj (.TI.ramfunc)
+                  00098134    00003537     esekf19_step.obj (.text)
+                  0009b66b    00000001     --HOLE-- [fill = 0]
+                  0009b66c    00000608     esekf19_align.obj (.text)
+                  0009bc74    000002f5     esekf19_init.obj (.text)
+                  0009bf69    000000bb     gravity_fossen.obj (.text)
+                  0009c024    00000027     diag.obj (.text)
+                  0009c04b    00000087     eye.obj (.text)
+                  0009c0d2    00000001     esekf19_align_initialize.obj (.text)
+                  0009c0d3    00000001     --HOLE-- [fill = 0]
+                  0009c0d4    0000043d     c2000_esekf_core.obj (.text)
+                  0009c511    00000001     --HOLE-- [fill = 0]
+                  0009c512    0000036d     mldivide.obj (.text)
+                  0009c87f    00000001     --HOLE-- [fill = 0]
+                  0009c880    00000aee     mrdivide_helper.obj (.text)
+                  0009d36e    00000c5f     esekf19_dvl_model.obj (.text)
+                  0009dfcd    00000001     --HOLE-- [fill = 0]
+                  0009dfce    00000aba     esekf19_inject_error.obj (.text)
+                  0009ea88    000001df     norm.obj (.text)
+                  0009ec67    00000001     --HOLE-- [fill = 0]
+                  0009ec68    0000037a     xgetrf.obj (.text)
+                  0009efe2    000009d1     rts2800_fpu32_eabi.lib : e_pow.c.obj (.text)
+                  0009f9b3    00000678                            : k_rem_pio2.c.obj (.text)
+                  000a002b    00000431                            : e_rem_pio2.c.obj (.text)
+                  000a045c    000003ff                            : e_acos.c.obj (.text)
+                  000a085b    0000035d                            : e_asin.c.obj (.text)
+                  000a0bb8    000002b8                            : k_tan.c.obj (.text)
+                  000a0e70    0000027d                            : s_atan.c.obj (.text)
+                  000a10ed    0000027b                            : e_exp.c.obj (.text)
+                  000a1368    000001a8                            : ti_fmax.c.obj (.text)
+                  000a1510    00000177                            : e_atan2.c.obj (.text)
+                  000a1687    00000125                            : k_sin.c.obj (.text)
+                  000a17ac    00000113                            : k_cos.c.obj (.text)
+                  000a18bf    000000e8                            : s_floor.c.obj (.text)
+                  000a19a7    000000e7                            : s_ceil.c.obj (.text)
+                  000a1a8e    000000de                            : e_sqrt.c.obj (.text)
+                  000a1b6c    000000ce                            : s_cos.c.obj (.text)
+                  000a1c3a    000000cb                            : s_sin.c.obj (.text)
+                  000a1d05    000000a9                            : s_scalbn.c.obj (.text)
+                  000a1dae    0000009c                            : fd_add28.asm.obj (.text)
+                  000a1e4a    0000008b                            : fd_div28.asm.obj (.text)
+                  000a1ed5    00000089                            : s_tan.c.obj (.text)
+                  000a1f5e    00000088                            : fs_div28.asm.obj (.text)
+                  000a1fe6    00000083                            : fd_mpy28.asm.obj (.text)
+                  000a2069    0000002a                            : fd_cmp28.asm.obj (.text)
+                  000a2093    00000024                            : s_copysign.c.obj (.text)
+                  000a20b7    00000023                            : fd_tofsfpu32.asm.obj (.text)
+                  000a20da    00000021                            : fd_toi28.asm.obj (.text)
+                  000a20fb    0000001f                            : fd_tol28.asm.obj (.text)
+                  000a211a    0000001d                            : i_tofd28.asm.obj (.text)
+                  000a2137    0000001c                            : fs_tofdfpu32.asm.obj (.text)
+                  000a2153    0000001c                            : l_tofd28.asm.obj (.text)
+                  000a216f    0000000e                            : fd_sub28.asm.obj (.text)
+                  000a217d    00000009                            : fd_neg28.asm.obj (.text)
+
+GETBUFFER 
+*          0    0003fc00    00000000     DSECT
+
+GETWRITEIDX 
+*          0    0003fc00    00000000     DSECT
+
+PUTREADIDX 
+*          0    0003fc00    00000000     DSECT
+
+MSGRAM_CPU2_TO_CPU1 
+*          1    0003f800    00000088     UNINITIALIZED
+                  0003f800    00000088     driverlib_eabi.lib : ipc.obj (MSGRAM_CPU2_TO_CPU1)
+
+MSGRAM_CPU1_TO_CPU2 
+*          1    0003fc00    00000088     UNINITIALIZED
+                  0003fc00    00000088     driverlib_eabi.lib : ipc.obj (MSGRAM_CPU1_TO_CPU2)
+
+.text      0    00082000    00000544     
+                  00082000    00000159     device.obj (.text)
+                  00082159    00000098     c2000_bsp_sys.obj (.text)
+                  000821f1    0000008c     c2000_shared_ipc.obj (.text)
+                  0008227d    0000004a     driverlib_eabi.lib : ipc.obj (.text:IPC_readCommand)
+                  000822c7    0000003d                        : interrupt.obj (.text:Interrupt_initModule)
+                  00082304    0000002e     rts2800_fpu32_eabi.lib : copy_decompress_lzss.c.obj (.text:decompress:lzss)
+                  00082332    0000002b                            : autoinit.c.obj (.text:__TI_auto_init_nobinit_nopinit)
+                  0008235d    00000029                            : exit.c.obj (.text)
+                  00082386    00000026     driverlib_eabi.lib : flash.obj (.text:Flash_setBankPowerUpDelay)
+                  000823ac    00000022     rts2800_fpu32_eabi.lib : i_div28.asm.obj (.text)
+                  000823ce    00000020                            : memcpy.c.obj (.text)
+                  000823ee    0000001e     driverlib_eabi.lib : interrupt.obj (.text:Interrupt_initVectorTable)
+                  0008240c    0000001e     rts2800_fpu32_eabi.lib : ll_cmp28.asm.obj (.text)
+                  0008242a    00000018                            : ll_aox28.asm.obj (.text)
+                  00082442    00000017     driverlib_eabi.lib : cputimer.obj (.text:CPUTimer_isBaseValid)
+                  00082459    00000017     rts2800_fpu32_eabi.lib : boot28.asm.obj (.text)
+                  00082470    00000016     driverlib_eabi.lib : interrupt.obj (.text:Interrupt_defaultHandler)
+                  00082486    00000015     rts2800_fpu32_eabi.lib : strncpy.c.obj (.text)
+                  0008249b    00000013     driverlib_eabi.lib : cputimer.obj (.text:CPUTimer_setEmulationMode)
+                  000824ae    00000012     rts2800_fpu32_eabi.lib : args_main.c.obj (.text)
+                  000824c0    00000010     driverlib_eabi.lib : flash.obj (.text:Flash_isCtrlBaseValid)
+                  000824d0    00000010                        : flash.obj (.text:Flash_isECCBaseValid)
+                  000824e0    0000000f                        : ipc.obj (.text:Interrupt_unregister)
+                  000824ef    0000000d                        : interrupt.obj (.text:Interrupt_disableGlobal)
+                  000824fc    0000000b     c2000_cpu2_main.obj (.text)
+                  00082507    0000000a     driverlib_eabi.lib : interrupt.obj (.text:Interrupt_illegalOperationHandler)
+                  00082511    0000000a                        : interrupt.obj (.text:Interrupt_nmiHandler)
+                  0008251b    00000009     rts2800_fpu32_eabi.lib : _lock.c.obj (.text)
+                  00082524    00000008     F2837xD_CodeStartBranch.obj (.text)
+                  0008252c    00000008     rts2800_fpu32_eabi.lib : copy_decompress_none.c.obj (.text:decompress:none)
+                  00082534    00000007                            : memset.c.obj (.text)
+                  0008253b    00000006                            : copy_zero_init.c.obj (.text:decompress:ZI)
+                  00082541    00000002                            : pre_init.c.obj (.text)
+                  00082543    00000001                            : startup.c.obj (.text)
+
+.bss.1     1    0000a81a    00000620     UNINITIALIZED
+                  0000a81a    000002d2     esekf19_step.obj (.bss:s_A_mat)
+                  0000aaec    000002d2     esekf19_step.obj (.bss:s_F_mat)
+                  0000adbe    0000002e     c2000_esekf_core.obj (.bss:s_cfg)
+                  0000adec    00000028     c2000_esekf_core.obj (.bss:s_state_est)
+                  0000ae14    00000016     c2000_esekf_core.obj (.bss:s_align_state)
+                  0000ae2a    00000010     c2000_esekf_core.obj (.bss:s_noise_cfg)
+
+.bss.2     1    0000b000    000005a4     UNINITIALIZED
+                  0000b000    000002d2     c2000_esekf_core.obj (.bss:s_P_est)
+                  0000b2d2    000002d2     c2000_esekf_core.obj (.bss:s_Q_proc)
+
+MODULE SUMMARY
+
+       Module                         code    ro data   rw data
+       ------                         ----    -------   -------
+    .\app\
+       c2000_cpu2_main.obj            11      0         0      
+    +--+------------------------------+-------+---------+---------+
+       Total:                         11      0         0      
+                                                               
+    .\codegen_src\
+       esekf19_step.obj               27246   87        1444   
+       esekf19_dvl_model.obj          6334    12        0      
+       mrdivide_helper.obj            5596    0         0      
+       esekf19_inject_error.obj       5492    20        0      
+       esekf19_align.obj              3088    24        0      
+       xgetrf.obj                     1780    0         0      
+       mldivide.obj                   1754    0         0      
+       esekf19_init.obj               1514    16        0      
+       norm.obj                       958     4         0      
+       gravity_fossen.obj             374     24        0      
+       esekf19_align_data.obj         0       370       0      
+       eye.obj                        270     0         0      
+       diag.obj                       78      0         0      
+       esekf19_align_initialize.obj   2       0         0      
+    +--+------------------------------+-------+---------+---------+
+       Total:                         54486   557       1444   
+                                                               
+    .\common\src\
+       device.obj                     345     0         6      
+       c2000_shared_ipc.obj           140     40        0      
+       c2000_bsp_sys.obj              176     0         0      
+       F2837xD_CodeStartBranch.obj    10      0         0      
+    +--+------------------------------+-------+---------+---------+
+       Total:                         671     40        6      
+                                                               
+    .\esekf_engine\
+       c2000_esekf_core.obj           2170    24        1576   
+    +--+------------------------------+-------+---------+---------+
+       Total:                         2170    24        1576   
+                                                               
+    ..\driverlib_eabi.lib
+       flash.obj                      654     191       0      
+       ipc.obj                        89      68        272    
+       interrupt.obj                  146     0         0      
+       cputimer.obj                   42      98        0      
+       sysctl.obj                     8       0         0      
+    +--+------------------------------+-------+---------+---------+
+       Total:                         939     357       272    
+                                                               
+    C:/ti/ccs2101/ccs/tools/compiler/ti-cgt-c2000_25.11.1.LTS/lib/rts2800_fpu32_eabi.lib
+       e_pow.c.obj                    5026    244       0      
+       k_rem_pio2.c.obj               3312    212       0      
+       e_rem_pio2.c.obj               2146    100       0      
+       e_acos.c.obj                   2046    116       0      
+       e_asin.c.obj                   1722    124       0      
+       k_tan.c.obj                    1392    72        0      
+       e_exp.c.obj                    1270    120       0      
+       s_atan.c.obj                   1274    104       0      
+       ti_fmax.c.obj                  848     0         0      
+       e_atan2.c.obj                  750     32        0      
+       k_sin.c.obj                    586     56        0      
+       k_cos.c.obj                    550     60        0      
+       s_floor.c.obj                  464     12        0      
+       s_ceil.c.obj                   462     12        0      
+       e_sqrt.c.obj                   444     12        0      
+       s_cos.c.obj                    412     4         0      
+       s_sin.c.obj                    406     4         0      
+       s_scalbn.c.obj                 338     28        0      
+       fd_add28.asm.obj               312     0         0      
+       fd_div28.asm.obj               278     0         0      
+       s_tan.c.obj                    274     0         0      
+       fs_div28.asm.obj               272     0         0      
+       fd_mpy28.asm.obj               262     0         0      
+       fd_cmp28.asm.obj               84      0         0      
+       s_copysign.c.obj               72      0         0      
+       fd_tofsfpu32.asm.obj           70      0         0      
+       fd_toi28.asm.obj               66      0         0      
+       fd_tol28.asm.obj               62      0         0      
+       i_tofd28.asm.obj               58      0         0      
+       fs_tofdfpu32.asm.obj           56      0         0      
+       l_tofd28.asm.obj               56      0         0      
+       exit.c.obj                     41      0         6      
+       copy_decompress_lzss.c.obj     46      0         0      
+       autoinit.c.obj                 43      0         0      
+       i_div28.asm.obj                34      0         0      
+       memcpy.c.obj                   32      0         0      
+       ll_cmp28.asm.obj               30      0         0      
+       fd_sub28.asm.obj               28      0         0      
+       ll_aox28.asm.obj               24      0         0      
+       boot28.asm.obj                 23      0         0      
+       strncpy.c.obj                  21      0         0      
+       args_main.c.obj                18      0         0      
+       fd_neg28.asm.obj               18      0         0      
+       _lock.c.obj                    9       0         4      
+       copy_decompress_none.c.obj     8       0         0      
+       memset.c.obj                   7       0         0      
+       copy_zero_init.c.obj           6       0         0      
+       pre_init.c.obj                 2       0         0      
+       errno.c.obj                    0       0         1      
+       startup.c.obj                  1       0         0      
+    +--+------------------------------+-------+---------+---------+
+       Total:                         25761   1312      11     
+                                                               
+       Stack:                         0       0         6144   
+       Linker Generated:              0       37        0      
+    +--+------------------------------+-------+---------+---------+
+       Grand Total:                   84038   2327      9453   
+
+
+LINKER GENERATED COPY TABLES
+
+__TI_cinit_table @ 00082562 records: 3, size/record: 4, table size: 12
+	.data: load addr=00082548, load size=0000000b bytes, run addr=0000a800, run size=00000019 bytes, compression=lzss
+	.bss.1: load addr=0008255a, load size=00000004 bytes, run addr=0000a81a, run size=00000620 bytes, compression=zero_init
+	.bss.2: load addr=0008255e, load size=00000004 bytes, run addr=0000b000, run size=000005a4 bytes, compression=zero_init
+
+
+LINKER GENERATED HANDLER TABLE
+
+__TI_handler_table @ 00082554 records: 3, size/record: 2, table size: 6
+	index: 0, handler: __TI_zero_init
+	index: 1, handler: __TI_decompress_lzss
+	index: 2, handler: __TI_decompress_none
+
+
+GLOBAL DATA SYMBOLS: SORTED BY DATA PAGE
+
+address     data page           name
+--------    ----------------    ----
+00008800     220 (00008800)     __stack
+
+0000a808     2a0 (0000a800)     Example_Result
+0000a80a     2a0 (0000a800)     Example_PassCount
+0000a80c     2a0 (0000a800)     Example_Fail
+0000a80e     2a0 (0000a800)     __TI_enable_exit_profile_output
+0000a810     2a0 (0000a800)     __TI_cleanup_ptr
+0000a812     2a0 (0000a800)     __TI_dtors_ptr
+0000a814     2a0 (0000a800)     _lock
+0000a816     2a0 (0000a800)     _unlock
+0000a818     2a0 (0000a800)     errno
+
+0003f800     fe0 (0003f800)     IPC_CPU1_To_CPU2_GetBuffer
+
+0003fc00     ff0 (0003fc00)     IPC_CPU1_To_CPU2_PutBuffer
+
+00090000    2400 (00090000)     iv1
+
+00090620    2418 (00090600)     IPC_Instance
+
+00090895    2422 (00090880)     iv
+
+
+GLOBAL SYMBOLS: SORTED ALPHABETICALLY BY Name 
+
+page  address   name                                     
+----  -------   ----                                     
+0     0008235d  C$$EXIT                                  
+0     0008249b  CPUTimer_setEmulationMode                
+0     0008207c  Device_enableAllPeripherals              
+0     0008203e  Device_enableUnbondedGPIOPullups         
+0     00082021  Device_enableUnbondedGPIOPullupsFor100Pin
+0     0008200e  Device_enableUnbondedGPIOPullupsFor176Pin
+0     00082148  Device_init                              
+0     0008205e  Device_initGPIO                          
+1     0000a80c  Example_Fail                             
+1     0000a80a  Example_PassCount                        
+1     0000a808  Example_Result                           
+0     0008200d  Example_done                             
+0     00082008  Example_setResultFail                    
+0     00082003  Example_setResultPass                    
+0     00010000  Flash_initModule                         
+1     0003f800  IPC_CPU1_To_CPU2_GetBuffer               
+1     0003fc00  IPC_CPU1_To_CPU2_PutBuffer               
+0     00090620  IPC_Instance                             
+0     0008227d  IPC_readCommand                          
+0     00082470  Interrupt_defaultHandler                 
+0     00082507  Interrupt_illegalOperationHandler        
+0     000822c7  Interrupt_initModule                     
+0     000823ee  Interrupt_initVectorTable                
+0     00082511  Interrupt_nmiHandler                     
+0     000a2186  RamfuncsLoadEnd                          
+abs   0000a186  RamfuncsLoadSize                         
+0     00098000  RamfuncsLoadStart                        
+0     0001a186  RamfuncsRunEnd                           
+abs   0000a186  RamfuncsRunSize                          
+0     00010000  RamfuncsRunStart                         
+0     00010130  SysCtl_delay                             
+0     00082562  __TI_CINIT_Base                          
+0     0008256e  __TI_CINIT_Limit                         
+0     0008256e  __TI_CINIT_Warm                          
+0     00082554  __TI_Handler_Table_Base                  
+0     0008255a  __TI_Handler_Table_Limit                 
+1     0000a000  __TI_STACK_END                           
+abs   00001800  __TI_STACK_SIZE                          
+0     00082332  __TI_auto_init_nobinit_nopinit           
+1     0000a810  __TI_cleanup_ptr                         
+0     00082304  __TI_decompress_lzss                     
+0     0008252c  __TI_decompress_none                     
+1     0000a812  __TI_dtors_ptr                           
+1     0000a80e  __TI_enable_exit_profile_output          
+abs   ffffffff  __TI_pprof_out_hndl                      
+abs   ffffffff  __TI_prof_data_size                      
+abs   ffffffff  __TI_prof_data_start                     
+0     0008253b  __TI_zero_init                           
+0     00019dae  __c28xabi_addd                           
+0     0008242a  __c28xabi_andll                          
+0     0001a069  __c28xabi_cmpd                           
+0     0008240c  __c28xabi_cmpll                          
+0     0008241e  __c28xabi_cmpull                         
+0     00019e4a  __c28xabi_divd                           
+0     00019f5e  __c28xabi_divf                           
+0     000823ac  __c28xabi_divi                           
+0     0001a0b7  __c28xabi_dtof                           
+0     0001a0da  __c28xabi_dtoi                           
+0     0001a0fb  __c28xabi_dtol                           
+0     0001a137  __c28xabi_ftod                           
+0     0001a11a  __c28xabi_itod                           
+0     0001a153  __c28xabi_ltod                           
+0     000823bd  __c28xabi_modi                           
+0     00019fe6  __c28xabi_mpyd                           
+0     0001a17d  __c28xabi_negd                           
+0     00082432  __c28xabi_orll                           
+0     0001a16f  __c28xabi_subd                           
+0     0008243a  __c28xabi_xorll                          
+abs   ffffffff  __c_args__                               
+0     00082000  __error__                                
+0     000197ac  __kernel_cos                             
+0     000179b3  __kernel_rem_pio2                        
+0     00019687  __kernel_sin                             
+0     00018bb8  __kernel_tan                             
+0     0001802b  __rem_pio2                               
+1     00008800  __stack                                  
+0     000824ae  _args_main                               
+0     00082459  _c_int00                                 
+1     0000a814  _lock                                    
+0     00082523  _nop                                     
+0     0008251f  _register_lock                           
+0     0008251b  _register_unlock                         
+0     00082543  _system_post_cinit                       
+0     00082541  _system_pre_init                         
+1     0000a816  _unlock                                  
+0     0008235d  abort                                    
+0     0001845c  acos                                     
+0     0001845c  acosl                                    
+0     0001885b  asin                                     
+0     0001885b  asinl                                    
+0     00018e70  atan                                     
+0     00019510  atan2                                    
+0     00019510  atan2l                                   
+0     00018e70  atanl                                    
+0     00014041  b_diag                                   
+0     0001405f  b_eye                                    
+0     000147a7  b_mldivide                               
+0     00014efb  b_mrdiv                                  
+0     00016b5f  b_norm                                   
+0     00016e36  b_xgetrf                                 
+0     000821d3  c2000_bsp_blink_startup_leds             
+0     000821c3  c2000_bsp_copy_ramfuncs                  
+0     0008217e  c2000_bsp_init_cpu2                      
+0     00010124  c2000_bsp_init_flash                     
+0     00082178  c2000_bsp_led_blue_on                    
+0     00082159  c2000_bsp_led_step_complete              
+0     000140d4  c2000_esekf_core_init                    
+0     000141f4  c2000_esekf_core_process_shared          
+0     0008224d  c2000_ipc_cpu2_poll_and_execute          
+0     000821f1  c2000_shared_ipc_init_cpu2               
+0     00014037  c_diag                                   
+0     000146cf  c_mldivide                               
+0     00014a88  c_mrdiv                                  
+0     00016a88  c_norm                                   
+0     000199a7  ceil                                     
+0     000199a7  ceill                                    
+0     00080000  code_start                               
+0     0001a093  copysign                                 
+0     0001a093  copysignl                                
+0     00019b6c  cos                                      
+0     00019b6c  cosl                                     
+0     00014024  diag                                     
+1     0000a818  errno                                    
+0     0001366c  esekf19_align                            
+0     000140d2  esekf19_align_initialize                 
+0     0001536e  esekf19_dvl_model                        
+0     00013c74  esekf19_init                             
+0     00015fce  esekf19_inject_error                     
+0     0001063e  esekf19_step                             
+0     0008235f  exit                                     
+0     000190ed  exp                                      
+0     000190ed  expl                                     
+0     0001404b  eye                                      
+0     000198bf  floor                                    
+0     000198bf  floorl                                   
+0     00019475  fmax                                     
+0     0001943c  fmaxf                                    
+0     00019475  fmaxl                                    
+0     000193a1  fmin                                     
+0     00019368  fminf                                    
+0     000193a1  fminl                                    
+0     00013f69  gravity_fossen                           
+0     00090895  iv                                       
+0     00090000  iv1                                      
+0     00019d05  ldexp                                    
+0     00019d05  ldexpl                                   
+0     000824fc  main                                     
+0     000823ce  memcpy                                   
+0     00082534  memset                                   
+0     00014512  mldivide                                 
+0     00014880  mrdiv                                    
+0     00016fe2  pow                                      
+0     00016fe2  powl                                     
+0     00019d05  scalbn                                   
+0     00019d05  scalbnl                                  
+0     00019c3a  sin                                      
+0     00019c3a  sinl                                     
+0     00019a8e  sqrt                                     
+0     00019a8e  sqrtl                                    
+0     00082486  strncpy                                  
+0     00019ed5  tan                                      
+0     00019ed5  tanl                                     
+0     00016c68  xgetrf                                   
+
+
+GLOBAL SYMBOLS: SORTED BY Symbol Address 
+
+page  address   name                                     
+----  -------   ----                                     
+0     00010000  Flash_initModule                         
+0     00010000  RamfuncsRunStart                         
+0     00010124  c2000_bsp_init_flash                     
+0     00010130  SysCtl_delay                             
+0     0001063e  esekf19_step                             
+0     0001366c  esekf19_align                            
+0     00013c74  esekf19_init                             
+0     00013f69  gravity_fossen                           
+0     00014024  diag                                     
+0     00014037  c_diag                                   
+0     00014041  b_diag                                   
+0     0001404b  eye                                      
+0     0001405f  b_eye                                    
+0     000140d2  esekf19_align_initialize                 
+0     000140d4  c2000_esekf_core_init                    
+0     000141f4  c2000_esekf_core_process_shared          
+0     00014512  mldivide                                 
+0     000146cf  c_mldivide                               
+0     000147a7  b_mldivide                               
+0     00014880  mrdiv                                    
+0     00014a88  c_mrdiv                                  
+0     00014efb  b_mrdiv                                  
+0     0001536e  esekf19_dvl_model                        
+0     00015fce  esekf19_inject_error                     
+0     00016a88  c_norm                                   
+0     00016b5f  b_norm                                   
+0     00016c68  xgetrf                                   
+0     00016e36  b_xgetrf                                 
+0     00016fe2  pow                                      
+0     00016fe2  powl                                     
+0     000179b3  __kernel_rem_pio2                        
+0     0001802b  __rem_pio2                               
+0     0001845c  acos                                     
+0     0001845c  acosl                                    
+0     0001885b  asin                                     
+0     0001885b  asinl                                    
+0     00018bb8  __kernel_tan                             
+0     00018e70  atan                                     
+0     00018e70  atanl                                    
+0     000190ed  exp                                      
+0     000190ed  expl                                     
+0     00019368  fminf                                    
+0     000193a1  fmin                                     
+0     000193a1  fminl                                    
+0     0001943c  fmaxf                                    
+0     00019475  fmax                                     
+0     00019475  fmaxl                                    
+0     00019510  atan2                                    
+0     00019510  atan2l                                   
+0     00019687  __kernel_sin                             
+0     000197ac  __kernel_cos                             
+0     000198bf  floor                                    
+0     000198bf  floorl                                   
+0     000199a7  ceil                                     
+0     000199a7  ceill                                    
+0     00019a8e  sqrt                                     
+0     00019a8e  sqrtl                                    
+0     00019b6c  cos                                      
+0     00019b6c  cosl                                     
+0     00019c3a  sin                                      
+0     00019c3a  sinl                                     
+0     00019d05  ldexp                                    
+0     00019d05  ldexpl                                   
+0     00019d05  scalbn                                   
+0     00019d05  scalbnl                                  
+0     00019dae  __c28xabi_addd                           
+0     00019e4a  __c28xabi_divd                           
+0     00019ed5  tan                                      
+0     00019ed5  tanl                                     
+0     00019f5e  __c28xabi_divf                           
+0     00019fe6  __c28xabi_mpyd                           
+0     0001a069  __c28xabi_cmpd                           
+0     0001a093  copysign                                 
+0     0001a093  copysignl                                
+0     0001a0b7  __c28xabi_dtof                           
+0     0001a0da  __c28xabi_dtoi                           
+0     0001a0fb  __c28xabi_dtol                           
+0     0001a11a  __c28xabi_itod                           
+0     0001a137  __c28xabi_ftod                           
+0     0001a153  __c28xabi_ltod                           
+0     0001a16f  __c28xabi_subd                           
+0     0001a17d  __c28xabi_negd                           
+0     0001a186  RamfuncsRunEnd                           
+0     00080000  code_start                               
+0     00082000  __error__                                
+0     00082003  Example_setResultPass                    
+0     00082008  Example_setResultFail                    
+0     0008200d  Example_done                             
+0     0008200e  Device_enableUnbondedGPIOPullupsFor176Pin
+0     00082021  Device_enableUnbondedGPIOPullupsFor100Pin
+0     0008203e  Device_enableUnbondedGPIOPullups         
+0     0008205e  Device_initGPIO                          
+0     0008207c  Device_enableAllPeripherals              
+0     00082148  Device_init                              
+0     00082159  c2000_bsp_led_step_complete              
+0     00082178  c2000_bsp_led_blue_on                    
+0     0008217e  c2000_bsp_init_cpu2                      
+0     000821c3  c2000_bsp_copy_ramfuncs                  
+0     000821d3  c2000_bsp_blink_startup_leds             
+0     000821f1  c2000_shared_ipc_init_cpu2               
+0     0008224d  c2000_ipc_cpu2_poll_and_execute          
+0     0008227d  IPC_readCommand                          
+0     000822c7  Interrupt_initModule                     
+0     00082304  __TI_decompress_lzss                     
+0     00082332  __TI_auto_init_nobinit_nopinit           
+0     0008235d  C$$EXIT                                  
+0     0008235d  abort                                    
+0     0008235f  exit                                     
+0     000823ac  __c28xabi_divi                           
+0     000823bd  __c28xabi_modi                           
+0     000823ce  memcpy                                   
+0     000823ee  Interrupt_initVectorTable                
+0     0008240c  __c28xabi_cmpll                          
+0     0008241e  __c28xabi_cmpull                         
+0     0008242a  __c28xabi_andll                          
+0     00082432  __c28xabi_orll                           
+0     0008243a  __c28xabi_xorll                          
+0     00082459  _c_int00                                 
+0     00082470  Interrupt_defaultHandler                 
+0     00082486  strncpy                                  
+0     0008249b  CPUTimer_setEmulationMode                
+0     000824ae  _args_main                               
+0     000824fc  main                                     
+0     00082507  Interrupt_illegalOperationHandler        
+0     00082511  Interrupt_nmiHandler                     
+0     0008251b  _register_unlock                         
+0     0008251f  _register_lock                           
+0     00082523  _nop                                     
+0     0008252c  __TI_decompress_none                     
+0     00082534  memset                                   
+0     0008253b  __TI_zero_init                           
+0     00082541  _system_pre_init                         
+0     00082543  _system_post_cinit                       
+0     00082554  __TI_Handler_Table_Base                  
+0     0008255a  __TI_Handler_Table_Limit                 
+0     00082562  __TI_CINIT_Base                          
+0     0008256e  __TI_CINIT_Limit                         
+0     0008256e  __TI_CINIT_Warm                          
+0     00090000  iv1                                      
+0     00090620  IPC_Instance                             
+0     00090895  iv                                       
+0     00098000  RamfuncsLoadStart                        
+0     000a2186  RamfuncsLoadEnd                          
+1     00008800  __stack                                  
+1     0000a000  __TI_STACK_END                           
+1     0000a808  Example_Result                           
+1     0000a80a  Example_PassCount                        
+1     0000a80c  Example_Fail                             
+1     0000a80e  __TI_enable_exit_profile_output          
+1     0000a810  __TI_cleanup_ptr                         
+1     0000a812  __TI_dtors_ptr                           
+1     0000a814  _lock                                    
+1     0000a816  _unlock                                  
+1     0000a818  errno                                    
+1     0003f800  IPC_CPU1_To_CPU2_GetBuffer               
+1     0003fc00  IPC_CPU1_To_CPU2_PutBuffer               
+abs   00001800  __TI_STACK_SIZE                          
+abs   0000a186  RamfuncsLoadSize                         
+abs   0000a186  RamfuncsRunSize                          
+abs   ffffffff  __TI_pprof_out_hndl                      
+abs   ffffffff  __TI_prof_data_size                      
+abs   ffffffff  __TI_prof_data_start                     
+abs   ffffffff  __c_args__                               
+
+[163 symbols]

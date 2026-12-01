@@ -1,0 +1,48 @@
+﻿DÆ°á»›i Ä‘Ã¢y lÃ  ná»™i dung hoÃ n chá»‰nh cho **Má»¥c 2.3.4**, Ä‘Æ°á»£c trÃ¬nh bÃ y chuáº©n xÃ¡c theo dáº¡ng **tá»«ng bÆ°á»›c thuáº­t toÃ¡n (Step-by-step)** káº¿t há»£p **lÆ°u Ä‘á»“ khá»‘i (Flowchart)** Ä‘á»ƒ Ä‘á»‘i chiáº¿u trá»±c tiáº¿p vá»›i mÃ£ nguá»“n thá»±c táº¿:
+
+---
+
+### 2.3.4. Quy trÃ¬nh dá»± bÃ¡o â€“ cáº­p nháº­t (Prediction â€“ Update) cá»§a ES-EKF
+
+Thuáº­t toÃ¡n ES-EKF 19 tráº¡ng thÃ¡i trÃªn chip DSP C2000 TMS320F28379D thá»±c thi theo má»™t chu trÃ¬nh khÃ©p kÃ­n gá»“m 3 bÆ°á»›c xá»­ lÃ½ káº¿ tiáº¿p nhau táº¡i má»—i chu ká»³ trÃ­ch máº«u:
+
+```mermaid
+flowchart TD
+    Start(["Báº¯t Ä‘áº§u chu ká»³ k (Î”t = 10ms, 100 Hz)"]) --> ReadIMU["Äá»c dá»¯ liá»‡u thÃ´ IMU: gia tá»‘c f^b, con quay Ï‰_ib^b"]
+    
+    subgraph BÆ¯á»šC_1 ["BÆ¯á»šC 1: Dá»° BÃO (PREDICTION - 100 Hz)"]
+        CompBias["BÃ¹ trÃ´i bias Æ°á»›c lÆ°á»£ng: fÌ‚^b = fÌƒ^b - bÌ‚_a,  Ï‰Ì‚_ib^b = Ï‰Ìƒ_ib^b - bÌ‚_g"]
+        Mech["CÆ¡ há»c hÃ³a INS danh Ä‘á»‹nh (INS Mechanization):<br/>â€¢ TÃ­ch phÃ¢n gÃ³c quay Quaternion qÌ‚ trÃªn SO(3)<br/>â€¢ TÃ­ch phÃ¢n váº­n tá»‘c vÌ‚^n vÃ  vá»‹ trÃ­ pÌ‚^n trong há»‡ NED"]
+        PropP["Lan truyá»n ma tráº­n hiá»‡p phÆ°Æ¡ng sai sai sá»‘ P:<br/>P_{k|k-1} = Î¦_k Â· P_{k-1|k-1} Â· Î¦_k^T + Q_k"]
+        CompBias --> Mech --> PropP
+    end
+    
+    ReadIMU --> BÆ¯á»šC_1
+    PropP --> CheckMeas{"CÃ³ dá»¯ liá»‡u Ä‘o má»›i?<br/>(DVL, Depth, GNSS - 5 Hz)"}
+    
+    CheckMeas -- "KhÃ´ng (chá»‰ cÃ³ IMU)" --> OutputNav["Xuáº¥t dá»¯ liá»‡u dáº«n Ä‘Æ°á»ng chuáº©n xÃ¡c (100 Hz):<br/>pÌ‚^n, vÌ‚^n, ThÃ¡i Ä‘á»™ (Roll, Pitch, Yaw)"]
+    
+    subgraph BÆ¯á»šC_2 ["BÆ¯á»šC 2: Cáº¬P NHáº¬T ÄO LÆ¯á»œNG (UPDATE - 5 Hz)"]
+        CheckMeas -- "CÃ³" --> Res["TÃ­nh pháº§n dÆ° Ä‘o lÆ°á»ng (Innovation):<br/>yÌƒ = z_meas - h(xÌ‚)"]
+        Gating{"Kiá»ƒm Ä‘á»‹nh Chi-Square (NIS):<br/>yÌƒ^T Â· S^-1 Â· yÌƒ â‰¤ Î³_thresh ?"}
+        Gain["TÃ­nh há»‡ sá»‘ khuáº¿ch Ä‘áº¡i Kalman:<br/>K = P Â· H^T Â· (H Â· P Â· H^T + R)^-1"]
+        EstErr["Æ¯á»›c lÆ°á»£ng vector sai sá»‘:<br/>Î´xÌ‚ = K Â· yÌƒ"]
+        UpdateP["Cáº­p nháº­t hiá»‡p ph
+<truncated 4148 bytes>
+i 19 chiá»u:**
+   $$\delta\hat{\mathbf{x}}_k = \mathbf{K}_k \tilde{\mathbf{y}}_k$$
+5. **Cáº­p nháº­t ma tráº­n hiá»‡p phÆ°Æ¡ng sai theo dáº¡ng Joseph á»•n Ä‘á»‹nh sá»‘:**
+   $$\mathbf{P}_{k|k} = (\mathbf{I} - \mathbf{K}_k \mathbf{H}_k) \mathbf{P}_{k|k-1} (\mathbf{I} - \mathbf{K}_k \mathbf{H}_k)^T + \mathbf{K}_k \mathbf{R}_k \mathbf{K}_k^T, \quad \mathbf{P}_{k|k} = \frac{1}{2}\left(\mathbf{P}_{k|k} + \mathbf{P}_{k|k}^T\right)$$
+
+---
+
+#### 3. BÆ°á»›c 3: BÆ¡m sai sá»‘ vÃ  TÃ¡i Ä‘áº·t tráº¡ng thÃ¡i (Inject & Reset)
+ÄÃ¢y lÃ  Ä‘áº·c thÃ¹ cá»‘t lÃµi cá»§a bá»™ lá»c ES-EKF giÃºp duy trÃ¬ tráº¡ng thÃ¡i sai sá»‘ luÃ´n dao Ä‘á»™ng quanh Ä‘iá»ƒm cÃ¢n báº±ng $0$:
+1. **BÆ¡m sai sá»‘ vÃ o tráº¡ng thÃ¡i danh Ä‘á»‹nh (Error Injection):**
+   * *Vá»‹ trÃ­ vÃ  Váº­n tá»‘c:* $\hat{\mathbf{p}}^n \leftarrow \hat{\mathbf{p}}^n + \delta\hat{\mathbf{p}}^n, \quad \hat{\mathbf{v}}^n \leftarrow \hat{\mathbf{v}}^n + \delta\hat{\mathbf{v}}^n$
+   * *GÃ³c thÃ¡i Ä‘á»™:* $\hat{\mathbf{q}} \leftarrow \hat{\mathbf{q}} \otimes \begin{bmatrix} 1 \\ \frac{1}{2}\boldsymbol{\delta\theta} \end{bmatrix}$, sau Ä‘Ã³ chuáº©n hÃ³a: $\hat{\mathbf{q}} \leftarrow \frac{\hat{\mathbf{q}}}{\|\hat{\mathbf{q}}\|}$
+   * *Bias cáº£m biáº¿n:* $\hat{\mathbf{b}}_a \leftarrow \hat{\mathbf{b}}_a + \delta\hat{\mathbf{b}}_a, \quad \hat{\mathbf{b}}_g \leftarrow \hat{\mathbf{b}}_g + \delta\hat{\mathbf{b}}_g$
+   * *Tham sá»‘ láº¯p Ä‘áº·t DVL:* $\hat{\delta K} \leftarrow \hat{\delta K} + \delta(\delta K), \quad \hat{\boldsymbol{\gamma}} \leftarrow \hat{\boldsymbol{\gamma}} + \delta\hat{\boldsymbol{\gamma}}$ *(náº¿u á»Ÿ cháº¿ Ä‘á»™ láº·n ngáº§m `lock_calib = true`, gia lÆ°á»£ng nÃ y Ä‘Æ°á»£c giá»¯ cá»‘ Ä‘á»‹nh báº±ng $0$)*.
+2. **TÃ¡i Ä‘áº·t vector tráº¡ng thÃ¡i sai sá»‘ (Reset):**
+   $$\delta\hat{\mathbf{x}} \leftarrow \mathbf{0}_{19 \times 1}$$
+   ToÃ n bá»™ sai sá»‘ Ä‘Ã£ Ä‘Æ°á»£c chuyá»ƒn dá»‹ch hoÃ n toÃ n vÃ o biáº¿n danh Ä‘á»‹nh, Ä‘Æ°a vector sai sá»‘ vá» gá»‘c $0$ Ä‘á»ƒ báº£o Ä‘áº£m xáº¥p xá»‰ tuyáº¿n tÃ­nh luÃ´n cÃ³ Ä‘á»™ chÃ­nh xÃ¡c cao nháº¥t á»Ÿ chu ká»³ káº¿ tiáº¿p.

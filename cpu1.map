@@ -1,0 +1,174 @@
+******************************************************************************
+             TMS320C2000 Linker PC v25.11.1                    
+******************************************************************************
+>> Linked Fri Nov  6 10:26:28 2026
+
+OUTPUT FILE NAME:   <cpu1.out>
+ENTRY POINT SYMBOL: "_main"  address: 00000032
+
+
+MEMORY CONFIGURATION
+
+         name            origin    length      used     unused   attr    fill
+----------------------  --------  ---------  --------  --------  ----  --------
+PAGE 0:
+  RAMD0_D1              0000b000   00001000  00000000  00001000  RWIX
+  BEGIN                 00080000   00000002  00000002  00000000  RWIX
+  FLASH_BANK0           00080008   0003ffd8  00000029  0003ffaf  RWIX
+  RESET                 003fffc0   00000002  00000000  00000002  RWIX
+
+PAGE 1:
+  BOOT_RSVD             00000002   00000120  00000000  00000120  RWIX
+  RAMM0                 00000122   000002de  00000000  000002de  RWIX
+  RAMM1                 00000400   00000400  00000000  00000400  RWIX
+  CLA1_TO_CPU1_MSGRAM   00001480   00000080  00000000  00000080  RWIX
+  CPU1_TO_CLA1_MSGRAM   00001500   00000080  00000000  00000080  RWIX
+  RAMLS0_LS1            00008000   00001000  00000000  00001000  RWIX
+  RAMLS2_LS5            00009000   00002000  0000007f  00001f81  RWIX
+  RAMGS0                0000c000   00001000  00000000  00001000  RWIX
+  RAMGS1                0000d000   00001000  00000000  00001000  RWIX
+  CPU2_TO_CPU1_MSGRAM   0003f800   00000400  00000000  00000400  RWIX
+  CPU1_TO_CPU2_MSGRAM   0003fc00   00000400  00000000  00000400  RWIX
+
+
+SECTION ALLOCATION MAP
+
+ output                                  attributes/
+section   page    origin      length       input sections
+--------  ----  ----------  ----------   ----------------
+codestart 
+*          0    00080000    00000002     
+                  00080000    00000002     c2000_codestart.obj (codestart)
+
+.cinit     0    00080008    00000021     
+                  00080008    0000000f     device.obj (.cinit)
+                  00080017    0000000c     c2000_scia_driver.obj (.cinit)
+                  00080023    00000004     c2000_cpu1_main.obj (.cinit)
+                  00080027    00000002     --HOLE-- [fill = 0]
+
+.text      0    00080030    00000008     
+                  00080030    00000008     c2000_codestart.obj (.text)
+
+.pinit     0    00080008    00000000     UNINITIALIZED
+
+.reset     0    003fffc0    00000000     DSECT
+
+.TI.ramfunc 
+*          0    0000b000    00000000     UNINITIALIZED
+
+.ebss      1    00009000    0000007f     UNINITIALIZED
+                  00009000    00000076     c2000_cpu1_main.obj (.ebss)
+                  00009076    00000006     device.obj (.ebss)
+                  0000907c    00000003     c2000_scia_driver.obj (.ebss)
+
+.bss       1    00009000    00000000     UNINITIALIZED
+
+.data      1    00009000    00000000     UNINITIALIZED
+
+MODULE SUMMARY
+
+       Module                  code   initialized data   uninitialized data
+       ------                  ----   ----------------   ------------------
+    c:\Users\Thinkpad\Desktop\BORESIGHT_ES_EKF\c2000\cpu1_master\Debug\app\
+       c2000_cpu1_main.obj     0      4                  118               
+    +--+-----------------------+------+------------------+--------------------+
+       Total:                  0      4                  118               
+                                                                           
+    c:\Users\Thinkpad\Desktop\BORESIGHT_ES_EKF\c2000\cpu1_master\Debug\common\src\
+       device.obj              0      15                 6                 
+       c2000_codestart.obj     10     0                  0                 
+    +--+-----------------------+------+------------------+--------------------+
+       Total:                  10     15                 6                 
+                                                                           
+    c:\Users\Thinkpad\Desktop\BORESIGHT_ES_EKF\c2000\cpu1_master\Debug\drivers\
+       c2000_scia_driver.obj   0      12                 3                 
+    +--+-----------------------+------+------------------+--------------------+
+       Total:                  0      12                 3                 
+                                                                           
+    +--+-----------------------+------+------------------+--------------------+
+       Grand Total:            10     31                 127               
+
+
+GLOBAL DATA SYMBOLS: SORTED BY DATA PAGE
+
+address     data page           name
+--------    ----------------    ----
+00009076     241 (00009040)     _Example_Result
+00009078     241 (00009040)     _Example_PassCount
+0000907a     241 (00009040)     _Example_Fail
+
+
+GLOBAL SYMBOLS: SORTED ALPHABETICALLY BY Name 
+
+page  address   name                 
+----  -------   ----                 
+1     00009000  .bss                 
+1     00009000  .data                
+0     00080030  .text                
+1     0000907a  _Example_Fail        
+1     00009078  _Example_PassCount   
+1     00009076  _Example_Result      
+abs   00000000  _RamfuncsLoadSize    
+0     0000b000  _RamfuncsLoadStart   
+0     0000b000  _RamfuncsRunStart    
+abs   ffffffff  ___TI_pprof_out_hndl 
+abs   ffffffff  ___TI_prof_data_size 
+abs   ffffffff  ___TI_prof_data_start
+abs   ffffffff  ___binit__           
+1     00009000  ___bss__             
+abs   ffffffff  ___c_args__          
+0     00080008  ___cinit__           
+1     00009000  ___data__            
+1     00009000  ___edata__           
+1     00009000  ___end__             
+0     00080038  ___etext__           
+abs   ffffffff  ___pinit__           
+0     00080030  ___text__            
+n/a   UNDEFED   _c_int00             
+0     00080000  _code_start          
+abs   ffffffff  binit                
+0     00080008  cinit                
+0     00080000  code_start           
+1     00009000  edata                
+1     00009000  end                  
+0     00080038  etext                
+abs   ffffffff  pinit                
+
+
+GLOBAL SYMBOLS: SORTED BY Symbol Address 
+
+page  address   name                 
+----  -------   ----                 
+0     0000b000  _RamfuncsLoadStart   
+0     0000b000  _RamfuncsRunStart    
+0     00080000  _code_start          
+0     00080000  code_start           
+0     00080008  ___cinit__           
+0     00080008  cinit                
+0     00080030  .text                
+0     00080030  ___text__            
+0     00080038  ___etext__           
+0     00080038  etext                
+1     00009000  .bss                 
+1     00009000  .data                
+1     00009000  ___bss__             
+1     00009000  ___data__            
+1     00009000  ___edata__           
+1     00009000  ___end__             
+1     00009000  edata                
+1     00009000  end                  
+1     00009076  _Example_Result      
+1     00009078  _Example_PassCount   
+1     0000907a  _Example_Fail        
+abs   00000000  _RamfuncsLoadSize    
+abs   ffffffff  ___TI_pprof_out_hndl 
+abs   ffffffff  ___TI_prof_data_size 
+abs   ffffffff  ___TI_prof_data_start
+abs   ffffffff  ___binit__           
+abs   ffffffff  ___c_args__          
+abs   ffffffff  ___pinit__           
+abs   ffffffff  binit                
+abs   ffffffff  pinit                
+n/a   UNDEFED   _c_int00             
+
+[31 symbols]

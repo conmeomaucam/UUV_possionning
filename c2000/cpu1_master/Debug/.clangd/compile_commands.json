@@ -1,0 +1,42 @@
+[
+   {
+      "directory" : "C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/Debug",
+      "command"   : "clang++ -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master\" -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/common/include\" -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/drivers\" -I\"C:/ti/C2000Ware_26_01_00_00/driverlib/f2837xd/driverlib\" -I\"C:/ti/C2000Ware_26_01_00_00/device_support/f2837xd/common/include\" -I\"C:/ti/ccs2101/ccs/tools/compiler/ti-cgt-c2000_25.11.1.LTS/include\" -DCPU1 -D_LAUNCHXL_F28379D -xc",
+      "file"      : "C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/app/c2000_cpu1_main.c"
+   },
+   {
+      "directory" : "C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/Debug",
+      "command"   : "clang++ -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master\" -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/common/include\" -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/drivers\" -I\"C:/ti/C2000Ware_26_01_00_00/driverlib/f2837xd/driverlib\" -I\"C:/ti/C2000Ware_26_01_00_00/device_support/f2837xd/common/include\" -I\"C:/ti/ccs2101/ccs/tools/compiler/ti-cgt-c2000_25.11.1.LTS/include\" -DCPU1 -D_LAUNCHXL_F28379D -xc",
+      "file"      : "C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/drivers/c2000_cla_preproc.c"
+   },
+   {
+      "directory" : "C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/Debug",
+      "command"   : "clang++ -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master\" -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/common/include\" -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/drivers\" -I\"C:/ti/C2000Ware_26_01_00_00/driverlib/f2837xd/driverlib\" -I\"C:/ti/C2000Ware_26_01_00_00/device_support/f2837xd/common/include\" -I\"C:/ti/ccs2101/ccs/tools/compiler/ti-cgt-c2000_25.11.1.LTS/include\" -DCPU1 -D_LAUNCHXL_F28379D -xc",
+      "file"      : "C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/drivers/c2000_scia_driver.c"
+   },
+   {
+      "directory" : "C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/Debug",
+      "command"   : "clang++ -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master\" -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/common/include\" -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/drivers\" -I\"C:/ti/C2000Ware_26_01_00_00/driverlib/f2837xd/driverlib\" -I\"C:/ti/C2000Ware_26_01_00_00/device_support/f2837xd/common/include\" -I\"C:/ti/ccs2101/ccs/tools/compiler/ti-cgt-c2000_25.11.1.LTS/include\" -DCPU1 -D_LAUNCHXL_F28379D -xc",
+      "file"      : "C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/drivers/c2000_vcu2_crc.c"
+   },
+   {
+      "directory" : "C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/Debug",
+      "command"   : "clang++ -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master\" -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/common/include\" -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/drivers\" -I\"C:/ti/C2000Ware_26_01_00_00/driverlib/f2837xd/driverlib\" -I\"C:/ti/C2000Ware_26_01_00_00/device_support/f2837xd/common/include\" -I\"C:/ti/ccs2101/ccs/tools/compiler/ti-cgt-c2000_25.11.1.LTS/include\" -DCPU1 -D_LAUNCHXL_F28379D -xc",
+      "file"      : "C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/common/src/c2000_bsp_sys.c"
+   },
+   {
+      "directory" : "C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/Debug",
+      "command"   : "clang++ -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master\" -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/common/include\" -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/drivers\" -I\"C:/ti/C2000Ware_26_01_00_00/driverlib/f2837xd/driverlib\" -I\"C:/ti/C2000Ware_26_01_00_00/device_support/f2837xd/common/include\" -I\"C:/ti/ccs2101/ccs/tools/compiler/ti-cgt-c2000_25.11.1.LTS/include\" -DCPU1 -D_LAUNCHXL_F28379D -xc",
+      "file"      : "C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/common/src/c2000_shared_ipc.c"
+   },
+   {
+      "directory" : "C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/Debug",
+      "command"   : "clang++ -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master\" -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/common/include\" -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/drivers\" -I\"C:/ti/C2000Ware_26_01_00_00/driverlib/f2837xd/driverlib\" -I\"C:/ti/C2000Ware_26_01_00_00/device_support/f2837xd/common/include\" -I\"C:/ti/ccs2101/ccs/tools/compiler/ti-cgt-c2000_25.11.1.LTS/include\" -DCPU1 -D_LAUNCHXL_F28379D -xc",
+      "file"      : "C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/common/src/device.c"
+   },
+   {
+      "directory" : "C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/Debug",
+      "command"   : "clang++ -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master\" -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/common/include\" -I\"C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/drivers\" -I\"C:/ti/C2000Ware_26_01_00_00/driverlib/f2837xd/driverlib\" -I\"C:/ti/C2000Ware_26_01_00_00/device_support/f2837xd/common/include\" -I\"C:/ti/ccs2101/ccs/tools/compiler/ti-cgt-c2000_25.11.1.LTS/include\" -DCPU1 -D_LAUNCHXL_F28379D",
+      "file"      : "C:/Users/Thinkpad/Desktop/BORESIGHT_ES_EKF/c2000/cpu1_master/common/src/F2837xD_CodeStartBranch.asm"
+   }
+]
