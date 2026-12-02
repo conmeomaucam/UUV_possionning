@@ -1,17 +1,14 @@
 /*
- * Trial License - for use to evaluate programs for possible purchase as
- * an end-user only.
+ * File: mldivide.h
  *
- * mldivide.h
- *
- * Code generation for function 'mldivide'
- *
+ * MATLAB Coder version            : 25.2
+ * C/C++ source code generated on  : 01-Dec-2026 15:47:55
  */
 
 #ifndef MLDIVIDE_H
 #define MLDIVIDE_H
 
-/* Include files */
+/* Include Files */
 #include "rtwtypes.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -32,4 +29,8 @@ void mldivide(const double A[9], const double B[3], double Y[3]);
 #endif
 
 #endif
-/* End of code generation (mldivide.h) */
+/*
+ * File trailer for mldivide.h
+ *
+ * [EOF]
+ */

@@ -1,17 +1,14 @@
 /*
- * Trial License - for use to evaluate programs for possible purchase as
- * an end-user only.
+ * File: mrdivide_helper.h
  *
- * mrdivide_helper.h
- *
- * Code generation for function 'mrdivide_helper'
- *
+ * MATLAB Coder version            : 25.2
+ * C/C++ source code generated on  : 01-Dec-2026 15:47:55
  */
 
 #ifndef MRDIVIDE_HELPER_H
 #define MRDIVIDE_HELPER_H
 
-/* Include files */
+/* Include Files */
 #include "rtwtypes.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -32,4 +29,8 @@ void mrdiv(const double A[57], const double B[9], double Y[57]);
 #endif
 
 #endif
-/* End of code generation (mrdivide_helper.h) */
+/*
+ * File trailer for mrdivide_helper.h
+ *
+ * [EOF]
+ */

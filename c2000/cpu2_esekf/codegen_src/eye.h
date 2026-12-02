@@ -1,17 +1,14 @@
 /*
- * Trial License - for use to evaluate programs for possible purchase as
- * an end-user only.
+ * File: eye.h
  *
- * eye.h
- *
- * Code generation for function 'eye'
- *
+ * MATLAB Coder version            : 25.2
+ * C/C++ source code generated on  : 01-Dec-2026 15:47:55
  */
 
 #ifndef EYE_H
 #define EYE_H
 
-/* Include files */
+/* Include Files */
 #include "rtwtypes.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -21,8 +18,6 @@ extern "C" {
 #endif
 
 /* Function Declarations */
-void b_eye(double b_I[361]);
-
 void eye(double b_I[9]);
 
 #ifdef __cplusplus
@@ -30,4 +25,8 @@ void eye(double b_I[9]);
 #endif
 
 #endif
-/* End of code generation (eye.h) */
+/*
+ * File trailer for eye.h
+ *
+ * [EOF]
+ */

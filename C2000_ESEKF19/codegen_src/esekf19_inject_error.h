@@ -1,17 +1,14 @@
 /*
- * Trial License - for use to evaluate programs for possible purchase as
- * an end-user only.
+ * File: esekf19_inject_error.h
  *
- * esekf19_inject_error.h
- *
- * Code generation for function 'esekf19_inject_error'
- *
+ * MATLAB Coder version            : 25.2
+ * C/C++ source code generated on  : 01-Dec-2026 15:47:55
  */
 
 #ifndef ESEKF19_INJECT_ERROR_H
 #define ESEKF19_INJECT_ERROR_H
 
-/* Include files */
+/* Include Files */
 #include "rtwtypes.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -32,4 +29,8 @@ void esekf19_inject_error(const double delta_state[19], double covariance[361],
 #endif
 
 #endif
-/* End of code generation (esekf19_inject_error.h) */
+/*
+ * File trailer for esekf19_inject_error.h
+ *
+ * [EOF]
+ */

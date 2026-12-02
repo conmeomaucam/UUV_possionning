@@ -1,17 +1,14 @@
 /*
- * Trial License - for use to evaluate programs for possible purchase as
- * an end-user only.
+ * File: norm.h
  *
- * norm.h
- *
- * Code generation for function 'norm'
- *
+ * MATLAB Coder version            : 25.2
+ * C/C++ source code generated on  : 01-Dec-2026 15:47:55
  */
 
 #ifndef NORM_H
 #define NORM_H
 
-/* Include files */
+/* Include Files */
 #include "rtwtypes.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -30,4 +27,8 @@ double c_norm(const double x[3]);
 #endif
 
 #endif
-/* End of code generation (norm.h) */
+/*
+ * File trailer for norm.h
+ *
+ * [EOF]
+ */

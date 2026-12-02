@@ -1,4 +1,5 @@
 # MATLAB autosave and temporary files
+.matlab_pref/
 *.asv
 *.slxc
 *.mex*
@@ -7,6 +8,7 @@ du_lieu_cam_bien_full.mat
 roll_boresight_results/
 *.mat
 *.mat.bak
+/du_lieu_doi_chieu_C2000.zip
 slprj/
 
 # OS generated files

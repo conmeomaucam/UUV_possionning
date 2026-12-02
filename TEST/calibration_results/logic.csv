@@ -1,0 +1,11 @@
+Test,Error,Limit,Passed
+YawRotation,0,1e-12,1
+YawAndScale,0,1e-12,1
+ScaleOnly,0,1e-12,1
+LeverArm,0,1e-12,1
+VelocityJacobian,3.33734829013012e-16,1e-12,1
+ZeroMag,0,0,1
+NaNMag,0,0,1
+VerticalMag,0,0,1
+FallbackHeading,0,0,1
+SingleAntennaYaw,0,0,1

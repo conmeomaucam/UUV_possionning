@@ -1,19 +1,24 @@
 /*
- * Trial License - for use to evaluate programs for possible purchase as
- * an end-user only.
+ * File: esekf19_align_initialize.c
  *
- * esekf19_align_initialize.c
- *
- * Code generation for function 'esekf19_align_initialize'
- *
+ * MATLAB Coder version            : 25.2
+ * C/C++ source code generated on  : 01-Dec-2026 15:47:55
  */
 
-/* Include files */
+/* Include Files */
 #include "esekf19_align_initialize.h"
 
 /* Function Definitions */
+/*
+ * Arguments    : void
+ * Return Type  : void
+ */
 void esekf19_align_initialize(void)
 {
 }
 
-/* End of code generation (esekf19_align_initialize.c) */
+/*
+ * File trailer for esekf19_align_initialize.c
+ *
+ * [EOF]
+ */

@@ -116,10 +116,6 @@ F77   = eye(3) - skew_mat(w_nb_body) * dt;
 is_submerged = (measurement_flags(1) == 0 && ((measurement_flags(2) ~= 0 && depth_meas > 0.5) || (position(3) > 0.5)));
 lock_calib = is_submerged || (length(cfg) >= 21 && cfg(21) ~= 0);
 
-if lock_calib
-    process_noise(16:19, 16:19) = 0;
-end
-
 % Bước 1: FP = F * covariance (chỉ tác động lên hàng 1:12, hàng 13:19 giữ nguyên)
 FP = covariance;
 FP(1:3, :)   = covariance(1:3, :) + dt * covariance(4:6, :);
@@ -133,7 +129,13 @@ covariance(:, 1:3)   = FP(:, 1:3) + dt * FP(:, 4:6);
 covariance(:, 4:6)   = FP(:, 4:6) + FP(:, 7:9) * F47' + FP(:, 10:12) * F4_10';
 covariance(:, 7:9)   = FP(:, 7:9) * F77' - dt * FP(:, 13:15);
 covariance(:, 10:12) = phi_acc * FP(:, 10:12);
-covariance = covariance + process_noise;
+if lock_calib
+    % Do not modify the caller's Q. Generated C receives Q by pointer.
+    covariance(1:15, :) = covariance(1:15, :) + process_noise(1:15, :);
+    covariance(16:19, 1:15) = covariance(16:19, 1:15) + process_noise(16:19, 1:15);
+else
+    covariance = covariance + process_noise;
+end
 
 % =========================================================================
 % 4. TẦNG CẬP NHẬT ĐO ĐẠC KALMAN (5 Hz)
@@ -176,7 +178,7 @@ if measurement_flags(1) ~= 0
         R_gnss7 = diag([cfg(15)^2*ones(1, 3), cfg(16)^2*ones(1, 3), cfg(17)^2]);
 
         [delta_gnss, covariance, accepted, nis_value] = ...
-            update_gnss(covariance, H_gnss7, res_gnss7, R_gnss7);
+            update_gnss(covariance, H_gnss7, res_gnss7, R_gnss7, lock_calib);
     else
         res_gnss6 = [gnss_meas(1:3) - position; ...
             gnss_meas(4:6) - velocity];
@@ -186,7 +188,7 @@ if measurement_flags(1) ~= 0
         R_gnss6 = diag([cfg(15)^2*ones(1, 3), cfg(16)^2*ones(1, 3)]);
 
         [delta_gnss, covariance, accepted, nis_value] = ...
-            update_gnss(covariance, H_gnss6, res_gnss6, R_gnss6);
+            update_gnss(covariance, H_gnss6, res_gnss6, R_gnss6, lock_calib);
     end
 
     update_status(1) = accepted;
@@ -211,7 +213,7 @@ if measurement_flags(2) ~= 0
 
     % Thực hiện cập nhật Kalman và kiểm tra cổng lọc NIS (1 bậc tự do, ngưỡng 99% là 6.63)
     [delta_depth, covariance, accepted, nis_value] = ...
-        update_depth(covariance, H_depth, res_depth, cfg(18)^2);
+        update_depth(covariance, H_depth, res_depth, cfg(18)^2, lock_calib);
     update_status(2) = accepted;
     nis(2) = nis_value;
 
@@ -230,7 +232,8 @@ end
 % Bộ lọc dùng roll/pitch ƯỚC LƯỢNG của chính nó để bù nghiêng (tilt compensation),
 % đưa vector về mặt phẳng ngang rồi tính ra GÓC HƯỚNG -> 1 phép đo vô hướng cho yaw.
 % (Không dùng vector 3 trục để tránh sai số từ trường kéo lệch roll/pitch.)
-if numel(measurement_flags) >= 4 && measurement_flags(4) ~= 0 && nargin >= 11
+if numel(measurement_flags) >= 4 && measurement_flags(4) ~= 0 && nargin >= 11 && ...
+        all(isfinite(mag_meas(:))) && norm(mag_meas) > 1e-9
     Cbn = quat_to_cbn(quaternion);
     roll_est  = atan2(Cbn(3, 2), Cbn(3, 3));
     pitch_est = -asin(max(min(Cbn(3, 1), 1), -1));
@@ -251,16 +254,26 @@ if numel(measurement_flags) >= 4 && measurement_flags(4) ~= 0 && nargin >= 11
     yaw_estimate = atan2(Cbn(2, 1), Cbn(1, 1));
     yaw_residual = atan2(sin(yaw_mag - yaw_estimate), cos(yaw_mag - yaw_estimate));
 
-    % Ma trận quan sát: đạo hàm yaw theo sai số góc khung thân delta_theta
-    % (giống hệt hàng H_yaw của GNSS 2 ăng-ten ở mục 4.1)
-    cosp = max(cos(pitch_est), 1e-6);
+    % Linearize the complete tilt-compensated residual, including its
+    % dependence on roll and pitch, using right attitude perturbations.
     H_mag = zeros(1, 19);
-    H_mag(1, 7:9) = [0, sin(roll_est)/cosp, cos(roll_est)/cosp];
+    step_angle = 1e-4;
+    for j = 1:3
+        dq = zeros(4, 1);
+        dq(1) = cos(step_angle / 2);
+        dq(j + 1) = sin(step_angle / 2);
+        q_plus = quat_multiply(quaternion, dq);
+        dq(j + 1) = -dq(j + 1);
+        q_minus = quat_multiply(quaternion, dq);
+        r_plus = magnetic_residual(q_plus, mag_meas, declination);
+        r_minus = magnetic_residual(q_minus, mag_meas, declination);
+        H_mag(7 + j - 1) = -atan2(sin(r_plus - r_minus), cos(r_plus - r_minus)) / (2 * step_angle);
+    end
 
     % Cập nhật Kalman vô hướng + cổng NIS 1 bậc tự do (99%: 6.63)
     % (dùng chung hàm cập nhật vô hướng với cảm biến độ sâu)
     [delta_mag, covariance, accepted, nis_value] = ...
-        update_depth(covariance, H_mag, yaw_residual, cfg(23)^2);
+        update_depth(covariance, H_mag, yaw_residual, cfg(23)^2, lock_calib);
     update_status(4) = accepted;
     nis(4) = nis_value;
 
@@ -280,6 +293,7 @@ R_dvl = zeros(3, 3);
 res_dvl = zeros(3, 1);
 velocity_at_dvl = zeros(3, 1);
 
+S_dvl = zeros(3, 3);
 if measurement_flags(3) ~= 0
     % Gọi trực tiếp hàm mô hình DVL dùng chung
     current_state = [position; velocity; quaternion; accel_bias; gyro_bias; scale; boresight];
@@ -290,16 +304,11 @@ if measurement_flags(3) ~= 0
 
     % Kiểm tra cờ khóa hiệu chuẩn (Chế độ lặn ngầm / Navigation mode):
     % Khi khóa, không cập nhật Boresight & Scale; dồn 100% thông tin DVL ước lượng Tư thế và Vận tốc
-    lock_calib = is_submerged || (length(cfg) >= 21 && cfg(21) ~= 0);
-    if lock_calib
-        H_dvl(:, 16:19) = 0; % Triệt tiêu gradient theo Scale và Boresight
-        covariance(16:19, 1:15) = 0; % Tách biệt tương quan khỏi các biến động lực học
-        covariance(1:15, 16:19) = 0;
-    end
+    S_dvl = H_dvl * covariance * H_dvl' + R_dvl;
 
     % Cập nhật Kalman và kiểm tra cổng lọc NIS (3 bậc tự do, ngưỡng 99% là 11.34)
     [delta_dvl, covariance, accepted, nis_value] = ...
-        update_dvl(covariance, H_dvl, res_dvl, R_dvl);
+        update_dvl(covariance, H_dvl, res_dvl, R_dvl, lock_calib);
     update_status(3) = accepted;
     nis(3) = nis_value;
 
@@ -327,20 +336,35 @@ state(18:20) = boresight;
 % Đóng gói đầu ra chẩn đoán tùy chọn (Optional Diagnostic Output)
 if nargout >= 5
     diag_out = struct( ...
+        'lock_calib', lock_calib, ...
         'h_dvl', h_dvl, ...
         'H_dvl', H_dvl, ...
         'R_dvl', R_dvl, ...
         'residual_dvl', res_dvl, ...
         'velocity_at_dvl', velocity_at_dvl, ...
-        'S_dvl', H_dvl*covariance*H_dvl' + R_dvl);
+        'S_dvl', S_dvl);
 end
+end
+
+function residual = magnetic_residual(quaternion, mag_meas, declination)
+Cbn = quat_to_cbn(quaternion);
+roll = atan2(Cbn(3, 2), Cbn(3, 3));
+pitch = -asin(max(min(Cbn(3, 1), 1), -1));
+cr = cos(roll); sr = sin(roll);
+cp = cos(pitch); sp = sin(pitch);
+Rx = [1, 0, 0; 0, cr, -sr; 0, sr, cr];
+Ry = [cp, 0, sp; 0, 1, 0; -sp, 0, cp];
+m_level = Ry * Rx * mag_meas(:);
+yaw_mag = atan2(-m_level(2), m_level(1)) + declination;
+yaw_est = atan2(Cbn(2, 1), Cbn(1, 1));
+residual = atan2(sin(yaw_mag - yaw_est), cos(yaw_mag - yaw_est));
 end
 
 % =========================================================================
 % CÁC HÀM BỔ TRỢ TÍNH TOÁN CẬP NHẬT KALMAN (LOCAL FUNCTIONS)
 % =========================================================================
 
-function [delta_state, covariance, accepted, nis] = update_gnss(covariance, H, residual, R)
+function [delta_state, covariance, accepted, nis] = update_gnss(covariance, H, residual, R, lock_calib)
 %UPDATE_GNSS Cập nhật Kalman cho phép đo GNSS với cổng lọc NIS (6 hoặc 7 bậc tự do).
 delta_state = zeros(19, 1);
 S = H*covariance*H' + R;
@@ -363,26 +387,6 @@ else
 end
 accepted = double(isfinite(nis) && nis <= nis_gate);
 
-% Tái hòa nhập GNSS sau khi lặn ngầm lâu (GNSS Re-acquisition):
-% Khi tàu lặn ngầm hàng nghìn giây, sai số trôi dạt định vị quán tính (dead reckoning)
-% có thể tích lũy từ vài mét đến hàng chục mét. Cổng Chi-square chuẩn (NIS <= 18.48)
-% sẽ coi độ lệch này là ngoại lai (outlier) và từ chối 100% số đo GNSS khi ngoi lên.
-% Do đó, nếu số đo GNSS là tín hiệu hợp lệ vật lý (độ lệch vị trí < 1000m, độ lệch vận tốc < 5 m/s),
-% ta chủ động nâng hiệp phương sai vị trí P(1:3, 1:3) tương ứng với độ lệch thực tế,
-% giúp bộ lọc thu nhận lại GNSS, kéo vị trí ước lượng về đúng tọa độ thật và thu hẹp covariance về chuẩn RTK.
-if accepted == 0 && isfinite(nis)
-    pos_res_norm = norm(residual(1:3));
-    vel_res_norm = norm(residual(4:6));
-    if pos_res_norm < 1000 && vel_res_norm < 5.0
-        scale_p = max(1.0, (pos_res_norm / 2.0)^2);
-        covariance(1:3, 1:3) = covariance(1:3, 1:3) + scale_p * eye(3);
-        S = H*covariance*H' + R;
-        nis_mat2 = residual'*(S\residual);
-        nis = nis_mat2(1);
-        accepted = 1;
-    end
-end
-
 if accepted == 0
     return;
 end
@@ -391,6 +395,9 @@ end
 % P = (I - K*H)*P*(I - K*H)' + K*R*K' = (P - K*HP) - ((P - K*HP)*H')*K' + (K*R)*K'
 HP = H * covariance;
 K  = (covariance * H') / S;
+if lock_calib
+    K(16:19, :) = 0;
+end
 delta_state = K * residual;
 
 AP    = covariance - K * HP;
@@ -400,7 +407,7 @@ covariance = AP - AP_Ht * K' + KR * K';
 covariance = 0.5 * (covariance + covariance'); % Đảm bảo tính đối xứng tuyệt đối
 end
 
-function [delta_state, covariance, accepted, nis] = update_depth(covariance, H, residual, variance)
+function [delta_state, covariance, accepted, nis] = update_depth(covariance, H, residual, variance, lock_calib)
 %UPDATE_DEPTH Cập nhật Kalman cho cảm biến vô hướng 1 bậc tự do (Độ sâu / Từ kế).
 delta_state = zeros(19, 1);
 HP    = H(1, :) * covariance;
@@ -421,6 +428,9 @@ if accepted == 0
 end
 
 K_col = (covariance * H(1, :)') / S_val;
+if lock_calib
+    K_col(16:19) = 0;
+end
 delta_state = K_col * res_val;
 
 % Cập nhật ma trận hiệp phương sai dạng Joseph hạng-1 tối ưu cho DSP C2000 (nhanh gấp 19 lần)
@@ -430,7 +440,7 @@ covariance = AP - AP_Ht * K_col' + (K_col * variance) * K_col';
 covariance = 0.5 * (covariance + covariance');
 end
 
-function [delta_state, covariance, accepted, nis] = update_dvl(covariance, H, residual, R)
+function [delta_state, covariance, accepted, nis] = update_dvl(covariance, H, residual, R, lock_calib)
 %UPDATE_DVL Cập nhật Kalman cho vận tốc đáy DVL A125 (3 bậc tự do).
 delta_state = zeros(19, 1);
 HP = H * covariance;
@@ -451,6 +461,9 @@ if accepted == 0
 end
 
 K = (covariance * H') / S;
+if lock_calib
+    K(16:19, :) = 0;
+end
 delta_state = K * residual(:);
 
 % Công thức Joseph hạng-3 tối ưu cho DSP C2000 đảm bảo ma trận luôn nửa xác định dương

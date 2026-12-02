@@ -55,7 +55,11 @@ h_dvl = (1 + scale) * Cbs * velocity_at_dvl;
 
 % 6. Xây dựng ma trận Jacobi đo đạc H_dvl (3x19)
 H_dvl = zeros(3, 19);
-H_dvl(:, 4:6)   = (1 + scale) * Cbs * Cnb; % Đạo hàm theo sai số vận tốc NED
+% The transport rate inside the lever-arm correction also depends on v_NED.
+dwen_dv = [0, 1/(radius_n + height), 0; ...
+           -1/(radius_m + height), 0, 0; ...
+           0, -tan_latitude/(radius_n + height), 0];
+H_dvl(:, 4:6) = (1 + scale) * Cbs * (Cnb + skew_mat_local(lever_arm) * Cnb * dwen_dv);
 H_dvl(:, 7:9)   = (1 + scale) * Cbs * (skew_mat_local(velocity_body) + skew_mat_local(lever_arm) * skew_mat_local(w_in_body)); % Đạo hàm theo delta_theta
 H_dvl(:, 13:15) = (1 + scale) * Cbs * skew_mat_local(lever_arm); % Đạo hàm theo sai số bias con quay
 if norm(velocity_at_dvl) ~= 0

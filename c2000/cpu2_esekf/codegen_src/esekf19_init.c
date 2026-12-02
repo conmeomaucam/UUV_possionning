@@ -1,14 +1,11 @@
 /*
- * Trial License - for use to evaluate programs for possible purchase as
- * an end-user only.
+ * File: esekf19_init.c
  *
- * esekf19_init.c
- *
- * Code generation for function 'esekf19_init'
- *
+ * MATLAB Coder version            : 25.2
+ * C/C++ source code generated on  : 01-Dec-2026 15:47:55
  */
 
-/* Include files */
+/* Include Files */
 #include "esekf19_init.h"
 #include "diag.h"
 #include "esekf19_align_data.h"
@@ -16,6 +13,57 @@
 #include <string.h>
 
 /* Function Definitions */
+/*
+ * ESEKF19_INIT Khởi tạo trạng thái danh định (20x1), ma trận hiệp phương sai
+ * sai số P (19x19) và ma trận hiệp phương sai nhiễu quá trình Q (19x19) cho bộ
+ * lọc ES-EKF.
+ *
+ *    Cú pháp:
+ *        [x, P, Q] = esekf19_init(initial_rpy, gravity, noise_cfg)
+ *
+ *    Đầu vào:
+ *        initial_rpy - Vector góc Euler ban đầu [roll; pitch; yaw] (rad)
+ *        gravity     - Gia tốc trọng trường chuẩn g (m/s^2)
+ *        noise_cfg   - Vector cấu hình nhiễu IMU và tham số hệ thống (8x1):
+ *                      (1) acc_vrw: Nhiễu ngẫu nhiên vận tốc gia tốc kế (VRW -
+ * m/s/sqrt(s)) (2) gyro_arw: Nhiễu ngẫu nhiên góc con quay FOG (ARW -
+ * rad/sqrt(s)) (3) acc_bias_sigma: Độ ổn định bias in-run của gia tốc kế
+ * (m/s^2) (4) acc_bias_tau: Thời gian tương quan Gauss-Markov của gia tốc kế
+ * (s) (5) gyro_bias_rw: Tốc độ trôi ngẫu nhiên bias con quay (rad/s/sqrt(s))
+ *                      (6) scale_rw: Tốc độ trôi hệ số tỉ lệ DVL s (1/sqrt(s))
+ *                      (7) boresight_rw: Tốc độ rung động cơ học góc Boresight
+ * DVL (rad/sqrt(s)) (8) dt: Chu kỳ trích mẫu của IMU (s), ví dụ 1/400 = 0.0025
+ * s
+ *
+ *    Đầu ra:
+ *        x - Vector trạng thái danh định 20 chiều (Nominal State):
+ *            x(1:3)   : Vị trí trong hệ tọa độ NED [p_N, p_E, p_D] (m)
+ *            x(4:6)   : Vận tốc trong hệ tọa độ NED [v_N, v_E, v_D] (m/s)
+ *            x(7:10)  : Quaternion biểu diễn tư thế UUV [q_w, q_x, q_y, q_z]
+ *            x(11:13) : Bias gia tốc kế khung thân [b_ax, b_ay, b_az] (m/s^2)
+ *            x(14:16) : Bias con quay khung thân [b_gx, b_gy, b_gz] (rad/s)
+ *            x(17)    : Hệ số tỉ lệ co giãn DVL scale factor s (không thứ
+ * nguyên) x(18:20) : 3 góc lệch lắp đặt cơ khí Boresight [alpha, beta, gamma]
+ * (rad)
+ *
+ *        P - Ma trận hiệp phương sai sai số 19x19 (Error-state Covariance):
+ *            Ứng với vector sai số delta_x = [delta_p(3), delta_v(3),
+ * delta_theta(3), delta_ba(3), delta_bg(3), delta_s(1), delta_boresight(3)].
+ *            Lưu ý: Dùng vector sai số góc quay tối thiểu delta_theta (3 chiều)
+ * thay vì 4 chiều của quaternion để tránh suy biến số học và giữ ma trận P luôn
+ * xác định dương.
+ *
+ *        Q - Ma trận hiệp phương sai nhiễu quá trình 19x19 (Process Noise
+ * Covariance).
+ *
+ * Arguments    : const double initial_rpy[3]
+ *                double gravity
+ *                const double noise_cfg[8]
+ *                double x[20]
+ *                double P[361]
+ *                double Q[361]
+ * Return Type  : void
+ */
 void esekf19_init(const double initial_rpy[3], double gravity,
                   const double noise_cfg[8], double x[20], double P[361],
                   double Q[361])
@@ -34,63 +82,6 @@ void esekf19_init(const double initial_rpy[3], double gravity,
   int Q_tmp;
   int i;
   signed char i1;
-  /* ESEKF19_INIT Khởi tạo trạng thái danh định (20x1), ma trận hiệp phương sai
-   * sai số P (19x19) */
-  /*    và ma trận hiệp phương sai nhiễu quá trình Q (19x19) cho bộ lọc ES-EKF.
-   */
-  /*  */
-  /*    Cú pháp: */
-  /*        [x, P, Q] = esekf19_init(initial_rpy, gravity, noise_cfg) */
-  /*  */
-  /*    Đầu vào: */
-  /*        initial_rpy - Vector góc Euler ban đầu [roll; pitch; yaw] (rad) */
-  /*        gravity     - Gia tốc trọng trường chuẩn g (m/s^2) */
-  /*        noise_cfg   - Vector cấu hình nhiễu IMU và tham số hệ thống (8x1):
-   */
-  /*                      (1) acc_vrw: Nhiễu ngẫu nhiên vận tốc gia tốc kế (VRW
-   * - m/s/sqrt(s)) */
-  /*                      (2) gyro_arw: Nhiễu ngẫu nhiên góc con quay FOG (ARW -
-   * rad/sqrt(s)) */
-  /*                      (3) acc_bias_sigma: Độ ổn định bias in-run của gia tốc
-   * kế (m/s^2) */
-  /*                      (4) acc_bias_tau: Thời gian tương quan Gauss-Markov
-   * của gia tốc kế (s) */
-  /*                      (5) gyro_bias_rw: Tốc độ trôi ngẫu nhiên bias con quay
-   * (rad/s/sqrt(s)) */
-  /*                      (6) scale_rw: Tốc độ trôi hệ số tỉ lệ DVL s
-   * (1/sqrt(s)) */
-  /*                      (7) boresight_rw: Tốc độ rung động cơ học góc
-   * Boresight DVL (rad/sqrt(s)) */
-  /*                      (8) dt: Chu kỳ trích mẫu của IMU (s), ví dụ 1/400 =
-   * 0.0025 s */
-  /*  */
-  /*    Đầu ra: */
-  /*        x - Vector trạng thái danh định 20 chiều (Nominal State): */
-  /*            x(1:3)   : Vị trí trong hệ tọa độ NED [p_N, p_E, p_D] (m) */
-  /*            x(4:6)   : Vận tốc trong hệ tọa độ NED [v_N, v_E, v_D] (m/s) */
-  /*            x(7:10)  : Quaternion biểu diễn tư thế UUV [q_w, q_x, q_y, q_z]
-   */
-  /*            x(11:13) : Bias gia tốc kế khung thân [b_ax, b_ay, b_az] (m/s^2)
-   */
-  /*            x(14:16) : Bias con quay khung thân [b_gx, b_gy, b_gz] (rad/s)
-   */
-  /*            x(17)    : Hệ số tỉ lệ co giãn DVL scale factor s (không thứ
-   * nguyên) */
-  /*            x(18:20) : 3 góc lệch lắp đặt cơ khí Boresight [alpha, beta,
-   * gamma] (rad) */
-  /*  */
-  /*        P - Ma trận hiệp phương sai sai số 19x19 (Error-state Covariance):
-   */
-  /*            Ứng với vector sai số delta_x = [delta_p(3), delta_v(3),
-   * delta_theta(3), */
-  /*            delta_ba(3), delta_bg(3), delta_s(1), delta_boresight(3)]. */
-  /*            Lưu ý: Dùng vector sai số góc quay tối thiểu delta_theta (3
-   * chiều) thay vì */
-  /*            4 chiều của quaternion để tránh suy biến số học và giữ ma trận P
-   * luôn xác định dương. */
-  /*  */
-  /*        Q - Ma trận hiệp phương sai nhiễu quá trình 19x19 (Process Noise
-   * Covariance). */
   /*  =========================================================================
    */
   /*  1. CHUYỂN ĐỔI GÓC EULER BAN ĐẦU SANG QUADTERNION (THEO THỨ TỰ Z-Y-X) */
@@ -154,22 +145,22 @@ void esekf19_init(const double initial_rpy[3], double gravity,
   dv[15] = 0.0004;
   dv[0] = 0.0004;
   dv[3] = 0.0025000000000000005;
-  dv[6] = 7.615435494667714E-5;
+  dv[6] = 7.6154354946677142E-5;
   dv[9] = sy;
-  dv[12] = 5.876107634774471E-12;
-  dv[16] = 0.0006853891945200943;
+  dv[12] = 5.8761076347744713E-12;
+  dv[16] = 0.00068538919452009427;
   dv[1] = 0.0004;
   dv[4] = 0.0025000000000000005;
-  dv[7] = 7.615435494667714E-5;
+  dv[7] = 7.6154354946677142E-5;
   dv[10] = sy;
-  dv[13] = 5.876107634774471E-12;
-  dv[17] = 0.0006853891945200943;
+  dv[13] = 5.8761076347744713E-12;
+  dv[17] = 0.00068538919452009427;
   dv[2] = 0.0004;
   dv[5] = 0.0025000000000000005;
-  dv[8] = 7.615435494667714E-5;
+  dv[8] = 7.6154354946677142E-5;
   dv[11] = sy;
-  dv[14] = 5.876107634774471E-12;
-  dv[18] = 0.0006853891945200943;
+  dv[14] = 5.8761076347744713E-12;
+  dv[18] = 0.00068538919452009427;
   diag(dv, P);
   /*  =========================================================================
    */
@@ -189,7 +180,7 @@ void esekf19_init(const double initial_rpy[3], double gravity,
   /*  Q_pv = (1/2) * sigma_a^2 * dt^2 */
   /*  Q_vv = sigma_a^2 * dt */
   sy = noise_cfg[0] * noise_cfg[0];
-  c_x_tmp = 0.3333333333333333 * sy * pow(noise_cfg[7], 3.0);
+  c_x_tmp = 0.33333333333333331 * sy * pow(noise_cfg[7], 3.0);
   x_tmp = 0.5 * sy * (noise_cfg[7] * noise_cfg[7]);
   for (i = 0; i < 3; i++) {
     i1 = iv[3 * i];
@@ -260,4 +251,8 @@ void esekf19_init(const double initial_rpy[3], double gravity,
   }
 }
 
-/* End of code generation (esekf19_init.c) */
+/*
+ * File trailer for esekf19_init.c
+ *
+ * [EOF]
+ */

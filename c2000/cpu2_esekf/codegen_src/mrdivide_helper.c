@@ -1,26 +1,28 @@
 /*
- * Trial License - for use to evaluate programs for possible purchase as
- * an end-user only.
+ * File: mrdivide_helper.c
  *
- * mrdivide_helper.c
- *
- * Code generation for function 'mrdivide_helper'
- *
+ * MATLAB Coder version            : 25.2
+ * C/C++ source code generated on  : 01-Dec-2026 15:47:55
  */
 
-/* Include files */
+/* Include Files */
 #include "mrdivide_helper.h"
 #include "xgetrf.h"
 #include <math.h>
 #include <string.h>
 
 /* Function Definitions */
+/*
+ * Arguments    : double A[133]
+ *                const double B[49]
+ * Return Type  : void
+ */
 void b_mrdiv(double A[133], const double B[49])
 {
   double b_A[49];
   double temp;
   int ipiv[7];
-  int b_kBcol;
+  int b_i;
   int i;
   int j;
   int jAcol;
@@ -36,9 +38,9 @@ void b_mrdiv(double A[133], const double B[49])
       kBcol = 19 * k;
       temp = b_A[k + jAcol];
       if (temp != 0.0) {
-        for (i = 0; i < 19; i++) {
-          b_kBcol = (i + jBcol) + 1;
-          A[b_kBcol] -= temp * A[i + kBcol];
+        for (b_i = 0; b_i < 19; b_i++) {
+          i = (b_i + jBcol) + 1;
+          A[i] -= temp * A[b_i + kBcol];
         }
       }
     }
@@ -51,13 +53,15 @@ void b_mrdiv(double A[133], const double B[49])
   for (k = 6; k >= 0; k--) {
     jAcol = 19 * k - 1;
     kBcol = 7 * k - 1;
-    for (i = k + 2; i < 8; i++) {
-      b_kBcol = 19 * (i - 1);
-      temp = b_A[i + kBcol];
+    i = k + 2;
+    for (b_i = i; b_i < 8; b_i++) {
+      jBcol = 19 * (b_i - 1);
+      temp = b_A[b_i + kBcol];
       if (temp != 0.0) {
         for (j = 0; j < 19; j++) {
-          jBcol = (j + jAcol) + 1;
-          A[jBcol] -= temp * A[j + b_kBcol];
+          int i1;
+          i1 = (j + jAcol) + 1;
+          A[i1] -= temp * A[j + jBcol];
         }
       }
     }
@@ -65,23 +69,28 @@ void b_mrdiv(double A[133], const double B[49])
   for (k = 5; k >= 0; k--) {
     jAcol = ipiv[k];
     if (jAcol != k + 1) {
-      for (i = 0; i < 19; i++) {
-        kBcol = i + 19 * k;
+      for (b_i = 0; b_i < 19; b_i++) {
+        kBcol = b_i + 19 * k;
         temp = A[kBcol];
-        b_kBcol = i + 19 * (jAcol - 1);
-        A[kBcol] = A[b_kBcol];
-        A[b_kBcol] = temp;
+        i = b_i + 19 * (jAcol - 1);
+        A[kBcol] = A[i];
+        A[i] = temp;
       }
     }
   }
 }
 
+/*
+ * Arguments    : double A[114]
+ *                const double B[36]
+ * Return Type  : void
+ */
 void c_mrdiv(double A[114], const double B[36])
 {
   double b_A[36];
   double temp;
   int ipiv[6];
-  int b_kBcol;
+  int b_i;
   int i;
   int j;
   int jAcol;
@@ -97,9 +106,9 @@ void c_mrdiv(double A[114], const double B[36])
       kBcol = 19 * k;
       temp = b_A[k + jAcol];
       if (temp != 0.0) {
-        for (i = 0; i < 19; i++) {
-          b_kBcol = (i + jBcol) + 1;
-          A[b_kBcol] -= temp * A[i + kBcol];
+        for (b_i = 0; b_i < 19; b_i++) {
+          i = (b_i + jBcol) + 1;
+          A[i] -= temp * A[b_i + kBcol];
         }
       }
     }
@@ -112,13 +121,15 @@ void c_mrdiv(double A[114], const double B[36])
   for (k = 5; k >= 0; k--) {
     jAcol = 19 * k - 1;
     kBcol = 6 * k - 1;
-    for (i = k + 2; i < 7; i++) {
-      b_kBcol = 19 * (i - 1);
-      temp = b_A[i + kBcol];
+    i = k + 2;
+    for (b_i = i; b_i < 7; b_i++) {
+      jBcol = 19 * (b_i - 1);
+      temp = b_A[b_i + kBcol];
       if (temp != 0.0) {
         for (j = 0; j < 19; j++) {
-          jBcol = (j + jAcol) + 1;
-          A[jBcol] -= temp * A[j + b_kBcol];
+          int i1;
+          i1 = (j + jAcol) + 1;
+          A[i1] -= temp * A[j + jBcol];
         }
       }
     }
@@ -126,17 +137,23 @@ void c_mrdiv(double A[114], const double B[36])
   for (k = 4; k >= 0; k--) {
     jAcol = ipiv[k];
     if (jAcol != k + 1) {
-      for (i = 0; i < 19; i++) {
-        kBcol = i + 19 * k;
+      for (b_i = 0; b_i < 19; b_i++) {
+        kBcol = b_i + 19 * k;
         temp = A[kBcol];
-        b_kBcol = i + 19 * (jAcol - 1);
-        A[kBcol] = A[b_kBcol];
-        A[b_kBcol] = temp;
+        i = b_i + 19 * (jAcol - 1);
+        A[kBcol] = A[i];
+        A[i] = temp;
       }
     }
   }
 }
 
+/*
+ * Arguments    : const double A[57]
+ *                const double B[9]
+ *                double Y[57]
+ * Return Type  : void
+ */
 void mrdiv(const double A[57], const double B[9], double Y[57])
 {
   double b_A[9];
@@ -194,4 +211,8 @@ void mrdiv(const double A[57], const double B[9], double Y[57])
   }
 }
 
-/* End of code generation (mrdivide_helper.c) */
+/*
+ * File trailer for mrdivide_helper.c
+ *
+ * [EOF]
+ */

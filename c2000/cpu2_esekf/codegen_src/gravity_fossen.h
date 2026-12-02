@@ -1,17 +1,14 @@
 /*
- * Trial License - for use to evaluate programs for possible purchase as
- * an end-user only.
+ * File: gravity_fossen.h
  *
- * gravity_fossen.h
- *
- * Code generation for function 'gravity_fossen'
- *
+ * MATLAB Coder version            : 25.2
+ * C/C++ source code generated on  : 01-Dec-2026 15:47:55
  */
 
 #ifndef GRAVITY_FOSSEN_H
 #define GRAVITY_FOSSEN_H
 
-/* Include files */
+/* Include Files */
 #include "rtwtypes.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -29,4 +26,8 @@ extern void gravity_fossen(double latitude, double depth, boolean_T is_degree,
 #endif
 
 #endif
-/* End of code generation (gravity_fossen.h) */
+/*
+ * File trailer for gravity_fossen.h
+ *
+ * [EOF]
+ */

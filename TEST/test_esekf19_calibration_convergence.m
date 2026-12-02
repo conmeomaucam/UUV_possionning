@@ -2,6 +2,8 @@ function test_esekf19_calibration_convergence(M_in)
 %% TEST_ESEKF19_CALIBRATION_CONVERGENCE
 % Nhiệm vụ 3 (huongdantest2.md): Calibration Convergence Test.
 % Chế độ: 'CALIBRATION' - Cold Start (Scale = 0, Boresight = [0;0;0]).
+% Kịch bản tổng hợp với prior tư thế cho trước. Dùng run_dvl_calibration
+% để thử căn chỉnh từ số đo, nhiều quỹ đạo và hội tụ liên tục trong 30 s.
 %
 % Mục tiêu kiểm tra:
 %   1. Đánh giá khả năng tự hiệu chuẩn tham số DVL từ trạng thái hoàn toàn chưa biết trước.
@@ -61,13 +63,16 @@ sigma_gps_pos = 0.02; sigma_gps_vel = 0.02;
 sigma_gps_yaw = deg2rad(0.05); sigma_depth = 0.05;
 dvl_noise_floor = 0.01; dvl_noise_slope = 0.005;
 
-cfg = zeros(20, 1);
+ins_spec = VN_210_S('spec');
+cfg = zeros(23, 1);
 cfg(1) = dt; cfg(2) = gravity; cfg(3:5) = w_ie_ned;
 cfg(6) = radius_n; cfg(7) = radius_m; cfg(8) = tan_lat; cfg(9) = height;
 cfg(10:12) = lever_arm; cfg(13) = dvl_noise_floor; cfg(14) = dvl_noise_slope;
 cfg(15) = sigma_gps_pos; cfg(16) = sigma_gps_vel; cfg(17) = sigma_gps_yaw;
 cfg(18) = sigma_depth; cfg(19) = acc_bias_tau;
 cfg(20) = sigma_arw;
+cfg(22) = ins_spec.mag.declination;
+cfg(23) = deg2rad(ins_spec.heading_accuracy_mag_deg);
 
 noise_cfg = [sigma_vrw; sigma_arw; acc_bias_sigma; acc_bias_tau; ...
              gyro_bias_rw; scale_rw; boresight_rw; dt];
@@ -214,8 +219,8 @@ for m = 1:M_runs
     quat_est = quat_multiply_local(quat_true(1, :)', dq0);
     quat_est = quat_est / norm(quat_est);
 
-    ba_est = ba_true_k + delta_x0(10:12);
-    bg_est = bg_true_k + delta_x0(13:15);
+    ba_est = zeros(3,1);
+    bg_est = zeros(3,1);
 
     % COLD START: Khởi tạo từ hoàn toàn chưa biết
     scale_est = 0;
@@ -246,7 +251,8 @@ for m = 1:M_runs
         f_meas = accel_true_body(k, :)' + ba_true_k + (sigma_vrw / sqrt(dt)) * randn(3, 1);
         w_meas = gyro_true_body(k, :)' + bg_true_k + (sigma_arw / sqrt(dt)) * randn(3, 1);
 
-        meas_flags = zeros(3, 1);
+        meas_flags = zeros(4, 1);
+        mag_meas = zeros(3,1);
         gnss_meas = zeros(7, 1);
         depth_meas = 0;
         dvl_meas = zeros(3, 1);
@@ -259,12 +265,12 @@ for m = 1:M_runs
                 meas_flags(1) = 1;
                 gnss_pos = pos_true(idx_tgt, :)' + sigma_gps_pos * randn(3, 1);
                 gnss_vel = vel_true_ned(idx_tgt, :)' + sigma_gps_vel * randn(3, 1);
-                Cbn_tgt = quat_to_cbn_local(quat_true(idx_tgt, :)');
-                gnss_yaw = atan2(Cbn_tgt(2, 1), Cbn_tgt(1, 1)) + sigma_gps_yaw * randn;
-                gnss_meas = [gnss_pos; gnss_vel; gnss_yaw];
+                gnss_meas = [gnss_pos; gnss_vel; NaN];
             end
 
             meas_flags(3) = 1;
+            meas_flags(4) = 1;
+            mag_meas = VN_210_S('mag',ins_spec,quat_to_cbn_local(quat_true(idx_tgt,:)'),80*dt);
             p_tgt = deg2rad(6)*sin(0.5*t_tgt);
             q_tgt = deg2rad(4)*cos(0.4*t_tgt);
             r_tgt = deg2rad(3)*sin(0.15*t_tgt);
@@ -276,7 +282,7 @@ for m = 1:M_runs
 
         [state_est, P_est, ~, ~] = esekf19_step( ...
             state_est, P_est, Q, w_meas, f_meas, ...
-            gnss_meas, depth_meas, dvl_meas, meas_flags, cfg);
+            gnss_meas, depth_meas, dvl_meas, meas_flags, cfg, mag_meas);
 
         % Ghi nhận tại các mốc checkpoint
         chk_idx = find(chk_steps == k);
@@ -348,19 +354,19 @@ for c = 1:N_chk
 
     results_table(end+1, :) = {sprintf('CAL-S-%ds', round(t_c)), sprintf('t = %2d s', round(t_c)), ...
         'DVL Scale Factor', sprintf('RMSE = %.3f %%', rmse_s), sprintf('Med = %.3f %%', med_s), ...
-        sprintf('P95 = %.3f %%', p95_s), 'Hội tụ tốt'};
+        sprintf('P95 = %.3f %%', p95_s), ternary_str(p95_s < 1,'Đạt P95','Chưa đạt P95')};
 
     results_table(end+1, :) = {sprintf('CAL-R-%ds', round(t_c)), sprintf('t = %2d s', round(t_c)), ...
         'Roll Boresight (alpha)', sprintf('RMSE = %.3f deg', rmse_r), sprintf('Med = %.3f deg', med_r), ...
-        sprintf('P95 = %.3f deg', p95_r), ternary_str(t_c >= 15, 'Hội tụ chậm hơn P/Y', 'Đang hội tụ')};
+        sprintf('P95 = %.3f deg', p95_r), ternary_str(p95_r < 0.6,'Đạt P95','Chưa đạt P95')};
 
     results_table(end+1, :) = {sprintf('CAL-P-%ds', round(t_c)), sprintf('t = %2d s', round(t_c)), ...
         'Pitch Boresight (beta)', sprintf('RMSE = %.3f deg', rmse_p), sprintf('Med = %.3f deg', med_p), ...
-        sprintf('P95 = %.3f deg', p95_p), 'Hội tụ chuẩn xác'};
+        sprintf('P95 = %.3f deg', p95_p), ternary_str(p95_p < 0.6,'Đạt P95','Chưa đạt P95')};
 
     results_table(end+1, :) = {sprintf('CAL-Y-%ds', round(t_c)), sprintf('t = %2d s', round(t_c)), ...
         'Yaw Boresight (gamma)', sprintf('RMSE = %.3f deg', rmse_y), sprintf('Med = %.3f deg', med_y), ...
-        sprintf('P95 = %.3f deg', p95_y), 'Hội tụ chuẩn xác'};
+        sprintf('P95 = %.3f deg', p95_y), ternary_str(p95_y < 0.6,'Đạt P95','Chưa đạt P95')};
 end
 
 fprintf('========================================================================================\n');

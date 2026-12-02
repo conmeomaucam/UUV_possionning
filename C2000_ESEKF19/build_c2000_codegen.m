@@ -23,6 +23,8 @@ if isempty(script_dir)
 end
 root_dir   = fileparts(script_dir);
 output_dir = fullfile(script_dir, 'codegen_src');
+target_types_file = fullfile(output_dir, 'rtwtypes.h');
+target_types = fileread(target_types_file);
 
 addpath(fullfile(root_dir, 'algo'));
 
@@ -36,6 +38,7 @@ cfg.SupportNonFinite = false;              % Tắt NaN/Inf tối ưu hóa tuyệ
 cfg.EnableDynamicMemoryAllocation = false; % Tuyệt đối không dùng malloc/calloc
 cfg.RowMajor = false;                      % Column-major chuẩn MATLAB/Fortran
 cfg.InstructionSetExtensions = 'None';     % Tắt SIMD x86 (emmintrin.h) để tương thích 100% trình dịch TI C2000 (cl2000)
+cfg.EnableOpenMP = false;
 
 % -------------------------------------------------------------------------
 % 2. Định nghĩa Type Specification cho 4 hàm chính
@@ -82,12 +85,53 @@ args_step = {t_state, t_cov, t_Q, t_gyro, t_accel, t_gnss_meas, t_depth_meas, t_
 % 3. Thực thi sinh mã nguồn C99 trọn gói cả 4 hàm cho CCS TI C2000
 % -------------------------------------------------------------------------
 fprintf('[1/2] Đang gọi codegen dịch TRỌN GÓI 4 hàm sang C99 Library (codegen_src)...\n');
+try
 codegen('-config', cfg, ...
     'esekf19_align',  '-args', args_align,   '-nargout', 5, ...
     'esekf19_init',   '-args', args_init,    '-nargout', 3, ...
     'gravity_fossen', '-args', args_gravity, '-nargout', 3, ...
     'esekf19_step',   '-args', args_step,    '-nargout', 4, ...
     '-d', output_dir, '-report');
+catch generation_error
+    fid = fopen(target_types_file, 'w');
+    if fid >= 0
+        fwrite(fid, target_types, 'char');
+        fclose(fid);
+    end
+    rethrow(generation_error);
+end
+
+% Retain the target-specific types, including the C28x float mapping.
+fid = fopen(target_types_file, 'w');
+assert(fid >= 0, 'Cannot restore target rtwtypes.h');
+fwrite(fid, target_types, 'char');
+fclose(fid);
+
+% The C2000 build maps generated double to float. MATLAB Coder's double
+% norm floor underflows in float and makes zero vectors produce NaN.
+norm_file = fullfile(output_dir, 'norm.c');
+norm_source = fileread(norm_file);
+norm_source = strrep(norm_source, '3.3121686421112381E-170', 'ESEKF_NORM_SCALE_FLOOR');
+norm_define = sprintf(['#include <math.h>\n\n#if defined(__TMS320C28XX__)\n' ...
+    '#define ESEKF_NORM_SCALE_FLOOR 1e-30f\n#else\n' ...
+    '#define ESEKF_NORM_SCALE_FLOOR 3.3121686421112381E-170\n#endif']);
+norm_source = strrep(norm_source, '#include <math.h>', norm_define);
+fid = fopen(norm_file, 'w');
+assert(fid >= 0, 'Cannot update generated norm.c');
+fwrite(fid, norm_source, 'char');
+fclose(fid);
+
+% CCS uses its own source directory. Keep its target-specific types file.
+ccs_codegen_dir = fullfile(root_dir, 'c2000', 'cpu2_esekf', 'codegen_src');
+if exist(ccs_codegen_dir, 'dir')
+    generated_files = [dir(fullfile(output_dir, '*.c')); dir(fullfile(output_dir, '*.h'))];
+    for k = 1:numel(generated_files)
+        name = generated_files(k).name;
+        if ~strcmp(name, 'rtwtypes.h')
+            copyfile(fullfile(output_dir, name), fullfile(ccs_codegen_dir, name), 'f');
+        end
+    end
+end
 
 fprintf('  -> Sinh thư viện C99 thành công tại: %s\n', output_dir);
 

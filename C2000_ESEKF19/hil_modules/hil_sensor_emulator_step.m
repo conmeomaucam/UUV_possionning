@@ -28,7 +28,11 @@ v_ned = Cbn * v_body;
 g0       = gravity_fossen(prm.lat_rad, p_ned(3), false);
 g_b      = Cbn' * [0; 0; g0];
 a_b      = xdot_true(1:3) + cross(omega_b, v_body);
-f_b_true = a_b - g_b;
+cfg = prm.cfg;
+w_en_ned = [v_ned(2)/(cfg(6) + cfg(9)); ...
+    -v_ned(1)/(cfg(7) + cfg(9)); ...
+    -v_ned(2)*cfg(8)/(cfg(6) + cfg(9))];
+f_b_true = a_b - g_b + Cbn' * cross(2 * cfg(3:5) + w_en_ned, v_ned);
 
 % 1. Cảm biến quán tính IMU 100 Hz
 ins_spec = prm.ins_spec;
@@ -39,7 +43,8 @@ sens_state.bg_inrun = sens_state.pg_imu * sens_state.bg_inrun + ...
     ins_spec.gyro.bias_instab * sqrt(max(1 - sens_state.pg_imu^2, 0)) * randn(3, 1);
 
 accel_meas = f_b_true + (sens_state.ba_turn_on + sens_state.ba_inrun) + (ins_spec.acc.vrw / sqrt(h)) * randn(3, 1);
-gyro_meas  = omega_b  + (sens_state.bg_turn_on + sens_state.bg_inrun) + (ins_spec.gyro.arw / sqrt(h)) * randn(3, 1);
+gyro_meas  = omega_b + Cbn' * (cfg(3:5) + w_en_ned) + ...
+    (sens_state.bg_turn_on + sens_state.bg_inrun) + (ins_spec.gyro.arw / sqrt(h)) * randn(3, 1);
 
 % 2. Tổ hợp cảm biến phụ trợ 5 Hz (cập nhật mỗi 20 bước 100 Hz)
 flags = [0; 0; 0; 0];

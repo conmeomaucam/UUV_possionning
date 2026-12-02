@@ -7,7 +7,7 @@ function varargout = DVL_A125(mode, varargin)
 %        v_lever = v_body + cross(omega_b, lever_arm)
 %    - Áp sai số lệch trục lắp đặt cơ khí (Boresight) và sai số hệ số tỉ lệ (Scale Factor):
 %        v_dvl_ideal = (1.0 + true_scale) * Cbs_true * v_lever
-%    - Mô hình nhiễu đo theo datasheet Water Linked DVL A125:
+%    - Mô hình nhiễu ngẫu nhiên giả định cho mô phỏng:
 %        sigma = noise_floor + noise_slope * norm(v_lever)
 %        dvl_meas = v_dvl_ideal + sigma * randn(3, 1)
 %
@@ -48,7 +48,7 @@ function s = build_spec()
 s.ten = 'Water Linked DVL A125';
 s.tan_so_hz = 5;                       % Tần số cập nhật danh định (Hz) [2 - 15 Hz thích nghi theo độ cao]
 s.noise_floor = 0.002;                 % Nhiễu sàn vận tốc thực nghiệm: 2 mm/s (0.002 m/s)
-s.noise_slope = 0.0015;                % Độ chính xác bám đáy thực nghiệm: 0.15% (Datasheet: +-1.01% Standard, +-0.1% Performance)
+s.noise_slope = 0.0015;                % Hệ số nhiễu theo tốc độ giả định; độ chính xác dài hạn của hãng là thông số riêng.
 s.van_toc_toi_da = 9.0;                % Vận tốc đo tối đa theo Datasheet: 9.0 m/s (~17.5 knots)
 s.do_cao_min = 0.05;                   % Tầm bám đáy tối thiểu theo Datasheet: 5 cm (0.05 m)
 s.do_cao_max = 125.0;                  % Tầm bám đáy tối đa theo Datasheet: 125.0 m

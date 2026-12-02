@@ -1,31 +1,38 @@
 /*
- * Trial License - for use to evaluate programs for possible purchase as
- * an end-user only.
+ * File: norm.c
  *
- * norm.c
- *
- * Code generation for function 'norm'
- *
+ * MATLAB Coder version            : 25.2
+ * C/C++ source code generated on  : 01-Dec-2026 15:47:55
  */
 
-/* Include files */
+/* Include Files */
 #include "norm.h"
 #include <math.h>
 
+#if defined(__TMS320C28XX__)
+#define ESEKF_NORM_SCALE_FLOOR 1e-30f
+#else
+#define ESEKF_NORM_SCALE_FLOOR 3.3121686421112381E-170
+#endif
+
 /* Function Definitions */
+/*
+ * Arguments    : const double x[4]
+ * Return Type  : double
+ */
 double b_norm(const double x[4])
 {
   double absxk;
   double scale;
   double t;
   double y;
-  scale = 1.29246971E-26 /* realmin(single) scale: an toan cho double 32-bit (C2000 COFF) */;
+  scale = ESEKF_NORM_SCALE_FLOOR;
   absxk = fabs(x[0]);
-  if (absxk > 1.29246971E-26 /* realmin(single) scale: an toan cho double 32-bit (C2000 COFF) */) {
+  if (absxk > ESEKF_NORM_SCALE_FLOOR) {
     y = 1.0;
     scale = absxk;
   } else {
-    t = absxk / 1.29246971E-26 /* realmin(single) scale: an toan cho double 32-bit (C2000 COFF) */;
+    t = absxk / ESEKF_NORM_SCALE_FLOOR;
     y = t * t;
   }
   absxk = fabs(x[1]);
@@ -58,19 +65,23 @@ double b_norm(const double x[4])
   return scale * sqrt(y);
 }
 
+/*
+ * Arguments    : const double x[3]
+ * Return Type  : double
+ */
 double c_norm(const double x[3])
 {
   double absxk;
   double scale;
   double t;
   double y;
-  scale = 1.29246971E-26 /* realmin(single) scale: an toan cho double 32-bit (C2000 COFF) */;
+  scale = ESEKF_NORM_SCALE_FLOOR;
   absxk = fabs(x[0]);
-  if (absxk > 1.29246971E-26 /* realmin(single) scale: an toan cho double 32-bit (C2000 COFF) */) {
+  if (absxk > ESEKF_NORM_SCALE_FLOOR) {
     y = 1.0;
     scale = absxk;
   } else {
-    t = absxk / 1.29246971E-26 /* realmin(single) scale: an toan cho double 32-bit (C2000 COFF) */;
+    t = absxk / ESEKF_NORM_SCALE_FLOOR;
     y = t * t;
   }
   absxk = fabs(x[1]);
@@ -94,4 +105,8 @@ double c_norm(const double x[3])
   return scale * sqrt(y);
 }
 
-/* End of code generation (norm.c) */
+/*
+ * File trailer for norm.c
+ *
+ * [EOF]
+ */

@@ -51,9 +51,9 @@ void c2000_esekf_core_init(float dt, float lat_rad)
     memset(s_cfg, 0, sizeof(s_cfg));
     s_cfg[0]  = (double)dt;                 /* Chu kỳ lấy mẫu h = 0.01 s (100 Hz) */
     s_cfg[1]  = g0;                         /* Gia tốc trọng trường g0 */
-    s_cfg[2]  = 0.0;                        /* w_ie_ned(1) */
+    s_cfg[2]  = 7.292115e-5 * cos((double)lat_rad); /* w_ie_ned North */
     s_cfg[3]  = 0.0;                        /* w_ie_ned(2) */
-    s_cfg[4]  = 7.292115e-5;                /* w_ie_ned(3) */
+    s_cfg[4]  = -7.292115e-5 * sin((double)lat_rad); /* w_ie_ned Down */
     s_cfg[5]  = 6378137.0;                  /* Bán kính kinh tuyến RN */
     s_cfg[6]  = 6356752.3;                  /* Bán kính vĩ tuyến RM */
     s_cfg[7]  = tan((double)lat_rad);       /* tan(lat) */
@@ -63,9 +63,9 @@ void c2000_esekf_core_init(float dt, float lat_rad)
     s_cfg[11] = 0.2;                        /* lever_arm_z (m) */
     s_cfg[12] = 0.002;                      /* dvl_noise_floor (m/s) */
     s_cfg[13] = 0.0015;                     /* dvl_noise_slope (0.15% DVL A125) */
-    s_cfg[14] = 0.015;                      /* sigma_gps_pos RTK = 1.5 cm (0.015 m) */
+    s_cfg[14] = 0.020;                      /* GNSS position sigma (m), matches MATLAB */
     s_cfg[15] = 0.02;                       /* sigma_gps_vel = 0.02 m/s */
-    s_cfg[16] = 0.005235987755982988;       /* sigma_gps_yaw */
+    s_cfg[16] = 0.001308996938995747;       /* sigma_gps_yaw: 0.075 deg */
     s_cfg[17] = 0.08;                       /* sigma_depth Bar10XT (m) */
     s_cfg[18] = 1800.0;                     /* acc_bias_tau = 1800 s (VN-210-S) */
     s_cfg[19] = 2.424068405547685e-05;      /* sigma_arw VN-210-S (5 deg/hr/sqrt(Hz)) */
@@ -142,18 +142,6 @@ void c2000_esekf_core_process_shared(const volatile C2000_SharedSensorFrame_t *s
         s_cfg[20]  = ((flags_bitmask & 16U) != 0U) ? 1.0 : 0.0;
         s_cfg[0]   = (double)dt_val;
 
-        if ((flags_bitmask & 16U) != 0U) {
-            /* Kịch bản KHÔNG BORESIGHT: Nới phương sai đo DVL để hấp thụ góc lệch cơ khí 3.0° (~0.25 m/s)
-             * giúp chỉ số NIS < 11.34 để bộ lọc tiếp nhận 100% số đo DVL */
-            s_cfg[12] = 0.15; /* dvl_noise_floor nới từ 0.002 -> 0.15 m/s (15 cm/s) */
-            s_cfg[13] = 0.05; /* dvl_noise_slope nới từ 0.0015 -> 0.05 (5%) */
-        } else {
-            /* Kịch bản CÓ BORESIGHT: Chuẩn Datasheet DVL A125 */
-            s_cfg[12] = 0.002;
-            s_cfg[13] = 0.0015;
-        }
-
-        /* Bơm sai số góc hướng khi bắt đầu lặn ngầm (Bit 5 = 32U, giống sfun_esekf19.m) */
         if (((flags_bitmask & 32U) != 0U) && s_align_done) {
             double d_psi = (double)inject_yaw_val;
             double dq0   = cos(d_psi * 0.5);

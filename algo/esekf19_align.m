@@ -15,13 +15,12 @@ function [align_state, is_done, state_init, P_init, Q_init] = esekf19_align( ...
 %       align_state - Vector trạng thái nội bộ của bộ căn chỉnh (11x1):
 %                     (1) phase: Pha hiện tại (1: Leveling, 2: Heading, 3: Đã xong)
 %                     (2) level_count: Số mẫu gia tốc kế đã tích lũy
-%                     (3) head_count: Số mẫu góc hướng đã tích lũy
+%                     (3) Pha 1: trạng thái kiểm tra chuyển động GNSS; pha 2: số mẫu hướng
 %                     (4) roll0: Góc roll ước lượng sau leveling (rad)
 %                     (5) pitch0: Góc pitch ước lượng sau leveling (rad)
 %                     (6) psi0: Góc yaw ước lượng sau heading align (rad)
-%                     (7) head_sin: Tổng tích lũy sin(yaw)
-%                     (8) head_cos: Tổng tích lũy cos(yaw)
-%                     (9:11) accel_sum: Tích lũy 3 trục gia tốc kế [fx_sum; fy_sum; fz_sum]
+%                     (7:8) Pha 1: vận tốc GNSS Bắc, Đông ban đầu; pha 2: tổng sin, cos góc hướng
+%                     (9:11) Pha 1: tổng gia tốc kế; pha 2: (9) bằng 1 nếu đã xác nhận ổn định
 %       imu_meas    - Vector đo thô IMU 6x1: [accel_meas(3); gyro_meas(3)] (m/s^2, rad/s)
 %       mag_meas    - Vector từ trường 3 trục trong hệ thân [mx; my; mz] (3x1)
 %       gnss_meas   - Vector đo GNSS [pos_NED(3); vel_NED(3); yaw(1)] (7x1)
@@ -51,7 +50,6 @@ pitch0      = align_state(5);
 psi0        = align_state(6);
 head_sin    = align_state(7);
 head_cos    = align_state(8);
-accel_sum   = align_state(9:11);
 
 is_done    = false;
 state_init = zeros(20, 1);
@@ -70,21 +68,49 @@ N_level = round(2.0 / h); % 2 giây tích lũy gia tốc kế (200 mẫu ở 100
 N_head  = 5;              % 5 mẫu đo hướng (1 giây ở 5 Hz)
 
 accel_meas = imu_meas(1:3);
+sigma_static = 0.5 * pi / 180;
+sigma_dynamic_pitch = 3 * pi / 180;
 
 % =========================================================================
 % PHA 1: LEVELING BẰNG GIA TỐC KẾ
 % =========================================================================
 if phase == 1
-    accel_sum   = accel_sum + accel_meas;
+    accel_sum   = align_state(9:11) + accel_meas;
     level_count = level_count + 1;
+    % Dùng các ô nhớ trống của pha hướng để giữ giao diện cố định 11 phần tử.
+    % 0: chưa có vận tốc đầu, 1: đã có, 2: ổn định đến cuối cửa sổ, 3: đã biến động.
+    motion_state = align_state(3);
+    if flags(1) ~= 0 && numel(gnss_meas) >= 5 && all(isfinite(gnss_meas(4:5)))
+        velocity_ne = gnss_meas(4:5);
+        if motion_state == 0 && level_count <= N_level / 4
+            align_state(7:8) = velocity_ne;
+            motion_state = 1;
+        elseif motion_state == 1 || motion_state == 2
+            % Gia tốc gây sai pitch 0,5 độ trong cửa sổ căn chỉnh, cộng
+            % biên nhiễu 3 sigma của hiệu hai mẫu vận tốc độc lập.
+            dv_limit = gravity * tan(sigma_static) * (N_level*h) + 3*sqrt(2)*cfg(16);
+            dv = velocity_ne - align_state(7:8);
+            if sum(dv.^2) > dv_limit^2
+                motion_state = 3;
+            elseif level_count >= 3*N_level/4
+                motion_state = 2;
+            end
+        end
+    end
+    align_state(2:3) = [level_count; motion_state];
+    align_state(9:11) = accel_sum;
 
     if level_count >= N_level
         f_avg  = accel_sum / level_count;
         % Tính Roll, Pitch tĩnh từ trọng trường
         roll0  = atan2(-f_avg(2), -f_avg(3));
         pitch0 = atan2(f_avg(1), sqrt(f_avg(2)^2 + f_avg(3)^2));
-        phase  = 2; % Chuyển sang pha xác định góc hướng
+        steady = motion_state == 2 && abs(sqrt(sum(f_avg.^2)) - gravity) <= gravity*tan(sigma_static);
+        align_state(1) = 2;
+        align_state(3:5) = [0; roll0; pitch0];
+        align_state(7:11) = [0; 0; double(steady); 0; 0];
     end
+    return;
 
 % =========================================================================
 % PHA 2: XÁC ĐỊNH GÓC HƯỚNG BAN ĐẦU (HEADING ALIGNMENT)
@@ -95,7 +121,8 @@ elseif phase == 2
 
     % Góc hướng ban đầu: VectorNav VN-210-S là cảm biến đơn ăng-ten (Single-Antenna GNSS/INS),
     % KHÔNG có GNSS Heading. Thông tin hướng hoàn toàn dựa vào Từ kế 3 trục (MAG) đã bù nghiêng
-    if numel(flags) >= 4 && flags(4) ~= 0 && ~isempty(mag_meas)
+    used_mag = false;
+    if numel(flags) >= 4 && flags(4) ~= 0 && numel(mag_meas) == 3 && all(isfinite(mag_meas(:)))
         cr0 = cos(roll0); sr0 = sin(roll0);
         cp0 = cos(pitch0); sp0 = sin(pitch0);
         Rx0 = [1, 0, 0; 0, cr0, -sr0; 0, sr0, cr0];
@@ -106,11 +133,15 @@ elseif phase == 2
         if numel(cfg) >= 22
             declination = cfg(22);
         end
-        psi_sample = atan2(-m_level(2), m_level(1)) + declination;
-        has_psi_sample = true;
+        if m_level(1)^2 + m_level(2)^2 > 1e-18
+            psi_sample = atan2(-m_level(2), m_level(1)) + declination;
+            has_psi_sample = true;
+            used_mag = true;
+        end
+    end
 
     % Dự phòng: Nếu có hệ thống GNSS kép (Dual-Antenna ví dụ GEO-FOG 3D) có gnss_meas(7) hợp lệ
-    elseif flags(1) ~= 0 && ~isempty(gnss_meas) && numel(gnss_meas) >= 7 && isfinite(gnss_meas(7)) && (abs(gnss_meas(7)) <= 10.0)
+    if ~has_psi_sample && flags(1) ~= 0 && numel(gnss_meas) >= 7 && isfinite(gnss_meas(7)) && (abs(gnss_meas(7)) <= 10.0)
         psi_sample = gnss_meas(7);
         has_psi_sample = true;
     end
@@ -128,7 +159,7 @@ elseif phase == 2
             [state_init, P_init, Q_init] = esekf19_init([roll0; pitch0; psi0], gravity, noise_cfg);
 
             % Cập nhật vị trí và vận tốc ban đầu từ GNSS / Depth nếu có sẵn
-            if flags(1) ~= 0 && ~isempty(gnss_meas)
+            if flags(1) ~= 0 && numel(gnss_meas) >= 6 && all(isfinite(gnss_meas(1:6)))
                 state_init(1:3) = gnss_meas(1:3);
                 state_init(4:6) = gnss_meas(4:6);
             end
@@ -140,9 +171,8 @@ elseif phase == 2
             end
 
             % Đồng bộ ma trận hiệp phương sai khởi tạo P_init theo cấu hình cảm biến cfg
-            sigma_rp0 = 0.5 * pi / 180;
             sigma_bs0 = 3.0 * pi / 180;
-            if flags(4) ~= 0 && cfg(23) > 0
+            if used_mag && numel(cfg) >= 23 && cfg(23) > 0
                 sigma_psi0 = cfg(23) / sqrt(head_count);
             elseif cfg(17) > 0
                 sigma_psi0 = cfg(17) / sqrt(head_count);
@@ -155,8 +185,13 @@ elseif phase == 2
             P_init(4, 4)   = cfg(16)^2;
             P_init(5, 5)   = cfg(16)^2;
             P_init(6, 6)   = cfg(16)^2;
-            P_init(7, 7)   = sigma_rp0^2;
-            P_init(8, 8)   = sigma_rp0^2;
+            P_init(7, 7)   = sigma_static^2;
+            % Trạng thái pha 2 lưu từ bản cũ còn chứa tổng gia tốc ở ô (9).
+            if align_state(9) == 1 && align_state(10) == 0 && align_state(11) == 0
+                P_init(8, 8) = sigma_static^2;
+            else
+                P_init(8, 8) = sigma_dynamic_pitch^2;
+            end
             P_init(9, 9)   = sigma_psi0^2;
             P_init(10, 10) = (2.0e-3 * gravity)^2;
             P_init(11, 11) = (2.0e-3 * gravity)^2;
@@ -176,7 +211,7 @@ elseif phase == 2
 end
 
 % Cập nhật lại align_state
-align_state = [phase; level_count; head_count; roll0; pitch0; psi0; head_sin; head_cos; accel_sum];
+align_state(1:8) = [phase; level_count; head_count; roll0; pitch0; psi0; head_sin; head_cos];
 
 end
 

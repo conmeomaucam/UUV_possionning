@@ -90,27 +90,8 @@ for s = 1:N_states
     nom_state(17)    = scale_rand;
     nom_state(18:20) = bs_rand;
 
-    % 1. Tính Jacobian giải tích theo đúng công thức của esekf19_step
-    Cbn_nom = quat_to_cbn(q_rand);
-    Cnb_nom = Cbn_nom';
-    v_b_nom = Cnb_nom * vel_rand;
-    gyro_corr_nom = w_meas_rand - bg_rand;
-    w_en_nom = [vel_rand(2)/(radius_n + height); ...
-               -vel_rand(1)/(radius_m + height); ...
-               -vel_rand(2)*tan_lat/(radius_n + height)];
-    w_in_nom = Cnb_nom * (w_ie_ned + w_en_nom);
-    w_rel_nom = gyro_corr_nom - w_in_nom;
-    v_dvl_nom = v_b_nom + cross(w_rel_nom, lever_arm);
-    Cbs_nom = rodrigues_so3(-bs_rand);
-
-    H_ana = zeros(3, 19);
-    H_ana(:, 4:6)   = (1 + scale_rand) * Cbs_nom * Cnb_nom;
-    H_ana(:, 7:9)   = (1 + scale_rand) * Cbs_nom * (skew_mat(v_b_nom) + skew_mat(lever_arm)*skew_mat(w_in_nom));
-    H_ana(:, 13:15) = (1 + scale_rand) * Cbs_nom * skew_mat(lever_arm);
-    if norm(v_dvl_nom) ~= 0
-        H_ana(:, 16)    = Cbs_nom * v_dvl_nom;
-        H_ana(:, 17:19) = (1 + scale_rand) * Cbs_nom * skew_mat(v_dvl_nom);
-    end
+    % Đối chiếu chính Jacobian của bộ lọc với mô hình sai phân độc lập.
+    [~, H_ana] = esekf19_dvl_model(nom_state, w_meas_rand, cfg_test);
 
     % 2. Tính Jacobian sai phân hữu hạn trung tâm với từng cỡ bước
     for e_idx = 1:length(eps_steps)
@@ -176,9 +157,6 @@ results_table(end+1, :) = {'B1-2', 'H_dvl Inactive Cols Abs Err', 'Max absolute 
     '<= 1.00e-08', sprintf('%.2e (col %d)', max_abs_err_inactive, worst_col_inactive), ...
     ternary_str(pass_b1_inactive, 'PASS', 'FAIL')};
 
-% Báo cáo về thành phần bị bỏ qua trong H giải tích
-fprintf('    [GHI NHẬN TOÁN HỌC]: Số hạng đạo hàm d(w_en)/dv trong H(:, 4:6) bị bỏ qua có độ lớn ~ ||v||/R ~ 1.5e-7,\n');
-fprintf('                         hoàn toàn nằm dưới ngưỡng sai số 1e-5 và không ảnh hưởng số học.\n\n');
 
 %% ========================================================================
 % B2. KIỂM TRA RESET JACOBIAN CHO TƯ THẾ G_theta

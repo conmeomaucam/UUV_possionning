@@ -1,17 +1,14 @@
 /*
- * Trial License - for use to evaluate programs for possible purchase as
- * an end-user only.
+ * File: xgetrf.h
  *
- * xgetrf.h
- *
- * Code generation for function 'xgetrf'
- *
+ * MATLAB Coder version            : 25.2
+ * C/C++ source code generated on  : 01-Dec-2026 15:47:55
  */
 
 #ifndef XGETRF_H
 #define XGETRF_H
 
-/* Include files */
+/* Include Files */
 #include "rtwtypes.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -30,4 +27,8 @@ int xgetrf(double A[49], int ipiv[7]);
 #endif
 
 #endif
-/* End of code generation (xgetrf.h) */
+/*
+ * File trailer for xgetrf.h
+ *
+ * [EOF]
+ */

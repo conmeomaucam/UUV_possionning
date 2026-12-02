@@ -12,6 +12,7 @@ function varargout = run_matlab_c2000_hil_closed_loop(varargin)
 %   run_matlab_c2000_hil_closed_loop(dive_yaw, init_yaw, sim_time) % Truyền thêm thời gian chạy (s)
 %   run_matlab_c2000_hil_closed_loop('SERIAL_C2000', 'COM17', dive_yaw, 'turbo')
 %   run_matlab_c2000_hil_closed_loop(custom_cfg)                   % Truyền struct cấu hình tùy biến
+%   custom_cfg.backend = 'MATLAB' để dùng ES-EKF trong algo/ trên PC.
 
 %% 1. PHÂN TÍCH THAM SỐ ĐẦU VÀO LINH HOẠT
 hil_mode         = 'SERIAL_C2000'; % MẶC ĐỊNH BẮT BUỘC: HIL VỚI PHẦN CỨNG TI C2000 THẬT
@@ -122,9 +123,12 @@ if isfield(custom_cfg, 'T_final'),          sim_time = custom_cfg.T_final;      
 if isfield(custom_cfg, 'sim_time'),         sim_time = custom_cfg.sim_time;                   end
 if isfield(custom_cfg, 'com_port'),         com_port = custom_cfg.com_port;                   end
 
-quiet           = isfield(custom_cfg, 'quiet') && custom_cfg.quiet;
-show_live       = get_field_default(custom_cfg, 'show_live', false); % MẶC ĐỊNH FALSE: Bỏ GUI đồ họa trong lúc chạy để không nghẽn CPU, chỉ in log dòng lệnh
-realtime_pacing = get_field_default(custom_cfg, 'realtime_pacing', ~quiet); % Mặc định TRUE: khóa chuẩn 100 Hz thời gian thực
+backend         = validatestring(get_field_default(custom_cfg, 'backend', 'SERIAL_C2000'), ...
+    {'SERIAL_C2000', 'MATLAB'});
+use_matlab      = strcmp(backend, 'MATLAB');
+quiet           = use_matlab || (isfield(custom_cfg, 'quiet') && custom_cfg.quiet);
+show_live       = ~use_matlab && get_field_default(custom_cfg, 'show_live', false);
+realtime_pacing = ~use_matlab && get_field_default(custom_cfg, 'realtime_pacing', ~quiet);
 
 if ~quiet
     clc; close all;
@@ -146,7 +150,11 @@ algo_dir = fullfile(project_root, 'algo');
 mss_dir  = fullfile(project_root, 'AUV_simulation', 'MSS');
 
 addpath(project_root);
-addpath(hil_dir);
+if use_matlab
+    addpath(hil_dir, '-end');
+else
+    addpath(hil_dir);
+end
 addpath(fullfile(hil_dir, 'hil_modules'));
 addpath(algo_dir);
 addpath(test_dir);
@@ -157,6 +165,7 @@ addpath(genpath(mss_dir));
 clear ALOS3D integralSMCheading LOSobserver;
 
 %% 3. NẠP KỊCH BẢN 12 WAYPOINTS & THÔNG SỐ TỪ INIT_REMUS100_ESEKF_SIMULINK
+use_legacy_wpt = get_field_default(custom_cfg, 'use_legacy_wpt', false);
 run(fullfile(project_root, 'MISSION_PLANNER', 'kich_ban_mission.m'));
 if isfield(custom_cfg, 'wpt') && ~isempty(custom_cfg.wpt)
     wpt = custom_cfg.wpt;
@@ -202,7 +211,7 @@ noise_cfg = [ins_spec.acc.vrw; ins_spec.gyro.arw; ins_spec.acc.bias_instab; ...
 cfg = zeros(23, 1);
 cfg(1)     = h;
 cfg(2)     = gravity;
-cfg(3:5)   = [0; 0; 7.292115e-5];
+cfg(3:5)   = 7.292115e-5 * [cos(lat_rad); 0; -sin(lat_rad)];
 cfg(6)     = 6378137.0;
 cfg(7)     = 6356752.3;
 cfg(8)     = tan(lat_rad);
@@ -251,6 +260,7 @@ serial_cleanup_guard = [];
 timer_cleanup_guard  = [];
 hw_mode_label        = '';
 
+if ~use_matlab
 % 4.0. Tự động biên dịch MEX (hoặc nạp C2000HilPort.dll) và khóa bộ định thời 1 ms / 0.5 ms
 try compile_c2000_mex(); catch, end
 try c2000_serial('close'); catch, end
@@ -347,6 +357,7 @@ if ~use_serial_hw
            '=========================================================================================\n'], ...
            com_port, com_port, com_port, com_port);
 end
+end
 
 %% 5. KHỞI TẠO TRẠNG THÁI VẬT LÝ REMUS 100, CẢM BIẾN & BỘ LỌC (GIỐNG HỆT SIMULINK)
 psi0   = atan2(wpt.pos.y(2) - wpt.pos.y(1), wpt.pos.x(2) - wpt.pos.x(1));
@@ -385,7 +396,9 @@ ui_curr     = [0; 0; 1300];
 % Trạng thái nội bộ bộ lọc giống sfun_esekf19.m
 psi_init_hat   = ssa(psi0 + deg2rad(init_yaw_err_deg));
 align_state    = [1; zeros(10, 1)];
-align_state(6) = psi_init_hat; % Hỗ trợ truyền góc lệch hướng ban đầu để stress-test hội tụ
+if ~use_matlab
+    align_state(6) = psi_init_hat;
+end
 is_align_done  = false;
 state_est      = zeros(20, 1);
 P_est         = eye(19);
@@ -409,6 +422,17 @@ boresight_est_hist = zeros(nTimeSteps, 3); % lưu theo độ (deg) giống Simul
 scale_est_hist     = zeros(nTimeSteps, 1); % lưu theo % giống Simulink
 t_calc_us_hist     = zeros(nTimeSteps, 1);
 overrun_hist       = zeros(nTimeSteps, 1);
+if use_matlab
+    align_time_s = NaN;
+    heading_jump_time_s = NaN;
+    gnss_offered = false(nTimeSteps, 1);
+    dvl_offered = false(nTimeSteps, 1);
+    dvl_accepted = false(nTimeSteps, 1);
+    waypoint_index = zeros(nTimeSteps, 1, 'uint16');
+    sigma3_pc = nan(nTimeSteps, 6);
+    stop_reason = 'time_limit';
+    arrival_radius_m = NaN;
+end
 
 % Mảng đo kiểm thời gian chiếm dụng từng thành phần trong 1 chu kỳ 100 Hz (đơn vị: microsecond - us)
 prof_fossen_us     = zeros(nTimeSteps, 1); % 1. Động lực học Fossen 6-DOF (RK4 remus100)
@@ -578,14 +602,18 @@ for i = 1:nTimeSteps
     g0    = gravity_fossen(lat_rad, p_ned(3), false);
     g_b   = Cbn' * [0; 0; g0];
     a_b   = xdot_true(1:3) + cross(omega_b, v_body);
-    f_b_true = a_b - g_b;
+    w_en_ned = [v_ned(2)/(cfg(6) + cfg(9)); ...
+        -v_ned(1)/(cfg(7) + cfg(9)); ...
+        -v_ned(2)*cfg(8)/(cfg(6) + cfg(9))];
+    f_b_true = a_b - g_b + Cbn' * cross(2 * cfg(3:5) + w_en_ned, v_ned);
 
     % IMU 100 Hz (Gauss-Markov in-run bias + Turn-on bias + White noise)
     ba_inrun = pa_imu * ba_inrun + ins_spec.acc.bias_instab * sqrt(max(1 - pa_imu^2, 0)) * randn(3, 1);
     bg_inrun = pg_imu * bg_inrun + ins_spec.gyro.bias_instab * sqrt(max(1 - pg_imu^2, 0)) * randn(3, 1);
 
     accel_meas = f_b_true + (ba_turn_on + ba_inrun) + (ins_spec.acc.vrw / sqrt(h)) * randn(3, 1);
-    gyro_meas  = omega_b  + (bg_turn_on + bg_inrun) + (ins_spec.gyro.arw / sqrt(h)) * randn(3, 1);
+    gyro_meas = omega_b + Cbn' * (cfg(3:5) + w_en_ned) + ...
+        (bg_turn_on + bg_inrun) + (ins_spec.gyro.arw / sqrt(h)) * randn(3, 1);
     imu_meas   = [accel_meas; gyro_meas];
 
     % Cảm biến 5 Hz (cập nhật mỗi 20 bước 100 Hz)
@@ -671,18 +699,9 @@ for i = 1:nTimeSteps
             pos_noise = [ins_spec.gnss.pos_h * randn; ins_spec.gnss.pos_h * randn; ins_spec.gnss.pos_v * randn];
             vel_noise = ins_spec.gnss.vel * randn(3, 1);
             
-            % Chuẩn Datasheet VN-210-S (Single-Antenna Tactical GNSS/INS):
-            % Dynamic Heading được tính khi tàu chuyển động (v_horiz >= 1.0 m/s) với độ chính xác 0.075 deg RMS
-            v_horiz = norm(v_ned(1:2));
-            if v_horiz >= 1.0
-                yaw_noise = ins_spec.gnss.heading * randn; % 0.075 deg RMS
-                yaw_gnss  = ssa(psi + yaw_noise);
-                gnss_buff = [p_ned + pos_noise; v_ned + vel_noise; yaw_gnss];
-                flags(4)  = 0; % Đã có Dynamic Heading 0.075° từ GNSS -> tắt từ kế để tránh nhiễm méo từ vỏ tàu
-            else
-                gnss_buff = [p_ned + pos_noise; v_ned + vel_noise; -999.0];
-                flags(4)  = 1;
-            end
+            % Single-antenna GNSS provides position and velocity only.
+            gnss_buff = [p_ned + pos_noise; v_ned + vel_noise; -999.0];
+            flags(4) = 1;
             flags(1)  = 1;
         else
             gnss_buff = [0; 0; 0; 0; 0; 0; -999.0];
@@ -743,7 +762,7 @@ for i = 1:nTimeSteps
     % ---------------------------------------------------------------------
     % 7.3. Thực thi bộ lọc ES-EKF 19 trực tiếp trên chip TI C2000 (UART COM17 @ 921600 bps) & Đo T_calc_us thật
     % ---------------------------------------------------------------------
-    if ~use_serial_hw && ~isempty(com_port) && mod(i, 500) == 0
+    if ~use_matlab && ~use_serial_hw && ~isempty(com_port) && mod(i, 500) == 0
         try
             serial_obj = serialport(com_port, 921600, 'Timeout', 0.15);
             flush(serial_obj);
@@ -769,7 +788,39 @@ for i = 1:nTimeSteps
         end
     end
 
-    if use_serial_hw
+    if use_matlab
+        prof_sensor_us(i) = toc(t_s) * 1e6;
+        filter_timer = tic;
+        gnss_offered(i) = flags(1) ~= 0;
+        dvl_offered(i) = flags(3) ~= 0;
+        if ~is_align_done
+            imu_meas = [accel_meas; gyro_meas];
+            [align_state, is_align_done, state_est, P_est, Q_est] = esekf19_align( ...
+                align_state, imu_meas, mag_meas, gnss_meas, depth_meas, flags, cfg, noise_cfg);
+            if is_align_done
+                align_time_s = t_curr;
+                if init_yaw_err_deg ~= 0
+                    state_est(7:10) = apply_yaw_offset(state_est(7:10), deg2rad(init_yaw_err_deg));
+                end
+            end
+        else
+            if trigger_yaw_fault
+                offset = deg2rad(injected_yaw_deg);
+                state_est(7:10) = apply_yaw_offset(state_est(7:10), offset);
+                P_est(9,9) = P_est(9,9) + offset^2;
+                heading_jump_time_s = t_curr;
+            end
+            cfg(2) = gravity_fossen(lat_rad, state_est(3), false);
+            [state_est, P_est, status] = esekf19_step(state_est, P_est, Q_est, ...
+                gyro_meas, accel_meas, gnss_meas, depth_meas, dvl_meas, flags, cfg, mag_meas);
+            dvl_accepted(i) = status(3) ~= 0;
+        end
+        if is_align_done
+            sigma3_pc(i,:) = 3 * sqrt(max(diag(P_est(1:6,1:6)), 0)).';
+        end
+        t_calc_us_step = toc(filter_timer) * 1e6;
+        max_calc_us_running = max(max_calc_us_running, t_calc_us_step);
+    elseif use_serial_hw
         cmd_mode = uint8(1);
         if is_align_done, cmd_mode = uint8(2); end
 
@@ -961,6 +1012,14 @@ for i = 1:nTimeSteps
     scale_est_hist(i)        = scale_hat_pct;
     t_calc_us_hist(i)        = t_calc_us_step;
     overrun_hist(i)          = double(overrun_cnt_running);
+    if use_matlab
+        waypoint_index(i) = curr_wp_idx;
+        arrival_radius_m = max(R_sw_act, 15.0);
+        if mod(i-1, 30000) == 0
+            fprintf('[MATLAB] %.0f giây | Điểm hành trình %d/%d | Sai số định vị %.2f m\n', ...
+                t_curr, curr_wp_idx, numel(wpt.pos.x), norm(p_ned - p_hat));
+        end
+    end
 
     % ---------------------------------------------------------------------
     % 7.4b. TỰ ĐỘNG DỪNG KHI TÀU CHẠM ĐÍCH (AUTO-STOP ON DESTINATION ARRIVAL)
@@ -975,6 +1034,9 @@ for i = 1:nTimeSteps
                      (dist_to_end_true <= max(R_sw_act, 15.0));
                      
         if is_arrived && t_curr >= 140.0 % Đảm bảo đã hoàn thành các pha hiệu chuẩn ban đầu
+            if use_matlab
+                stop_reason = 'arrival_signal';
+            end
             if ~quiet
                 fprintf('\n=========================================================================================\n');
                 fprintf(' [NHIỆM VỤ HOÀN THÀNH XUẤT SẮC - TÀU ĐÃ CHẠM ĐÍCH AN TOÀN!]\n');
@@ -1039,6 +1101,9 @@ for i = 1:nTimeSteps
 
     % Tổng thời gian thực thi toàn bộ công việc 1 chu kỳ (không tính thời gian chờ Pacing và không tính lệnh in màn hình)
     prof_work_us(i) = prof_fossen_us(i) + prof_sensor_us(i) + prof_roundtrip_us(i) + prof_control_us(i);
+    if use_matlab
+        prof_work_us(i) = prof_work_us(i) + t_calc_us_step;
+    end
 
     % ---------------------------------------------------------------------
     % 7.6. IN LOG TIẾN ĐỘ ĐỊNH KỲ COMMAND WINDOW (HEADLESS - KHÔNG NGHẼN CPU)
@@ -1258,6 +1323,10 @@ vel_err      = vel_err_hist;
 
 sigma3_pos_hist = zeros(size(pos_true_hist));
 sigma3_vel_hist = zeros(size(vel_true_hist));
+if use_matlab
+    sigma3_pos_hist = sigma3_pc(1:numel(t),1:3);
+    sigma3_vel_hist = sigma3_pc(1:numel(t),4:6);
+else
 for k_sig = 1:size(pos_true_hist, 1)
     if t(k_sig) <= t_dive
         sigma3_pos_hist(k_sig, 1:2) = 3 * 0.015; % GNSS RTK ngang 1.5 cm
@@ -1270,8 +1339,9 @@ for k_sig = 1:size(pos_true_hist, 1)
     end
     sigma3_vel_hist(k_sig, :) = 3 * (0.010 + 0.0015 * norm(vel_true_hist(k_sig, :)));
 end
+end
 
-if ~quiet || (isfield(custom_cfg, 'save_file') && ~isempty(custom_cfg.save_file))
+if ~use_matlab && (~quiet || (isfield(custom_cfg, 'save_file') && ~isempty(custom_cfg.save_file)))
     save(save_hil_file, 't', 'pos_true_hist', 'pos_est_hist', 'pos_err_hist', ...
         'vel_true_hist', 'vel_est_hist', 'vel_err_hist', 'sigma3_pos_hist', 'sigma3_vel_hist', ...
         'euler_true_hist', 'euler_est_hist', 'boresight_est_hist', 'scale_est_hist', ...
@@ -1481,6 +1551,14 @@ if ~quiet || (isfield(custom_cfg, 'save_file') && ~isempty(custom_cfg.save_file)
 end
 
 if nargout > 0
+    if quiet
+        mean_fossen = mean(prof_fossen_us);
+        mean_sensor = mean(prof_sensor_us);
+        mean_control = mean(prof_control_us);
+        mean_uart = mean(prof_uart_us);
+        mean_idle = mean(prof_idle_us);
+        mean_total = mean(prof_step_total_us);
+    end
     res = struct();
     res.t                = t;
     res.t_dive           = t_dive;
@@ -1518,8 +1596,31 @@ if nargout > 0
     res.total_overruns   = total_overruns;
     res.duration_min     = duration_min;
     res.pass_all         = pass_all;
+    if use_matlab
+        res.wpt = wpt;
+        res.seed = seed;
+        res.true_boresight = true_boresight;
+        res.true_scale = true_scale;
+        res.align_time_s = align_time_s;
+        res.heading_jump_time_s = heading_jump_time_s;
+        res.main_dive_trigger_s = t_dive_actual;
+        res.gnss_offered = gnss_offered(1:numel(t));
+        res.dvl_offered = dvl_offered(1:numel(t));
+        res.dvl_accepted = dvl_accepted(1:numel(t));
+        res.waypoint_index = waypoint_index(1:numel(t));
+        res.arrival_radius_m = arrival_radius_m;
+        res.stop_reason = stop_reason;
+        res.final_waypoint_distance_m = dist_to_target_end;
+    end
     varargout{1}         = res;
 end
+end
+
+function q = apply_yaw_offset(q, offset)
+c = cos(offset / 2);
+s = sin(offset / 2);
+q = [c*q(1)-s*q(4); c*q(2)+s*q(3); c*q(3)-s*q(2); c*q(4)+s*q(1)];
+q = q / norm(q);
 end
 
 %% =========================================================================

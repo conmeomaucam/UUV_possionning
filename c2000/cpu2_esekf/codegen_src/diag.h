@@ -1,17 +1,14 @@
 /*
- * Trial License - for use to evaluate programs for possible purchase as
- * an end-user only.
+ * File: diag.h
  *
- * diag.h
- *
- * Code generation for function 'diag'
- *
+ * MATLAB Coder version            : 25.2
+ * C/C++ source code generated on  : 01-Dec-2026 15:47:55
  */
 
 #ifndef DIAG_H
 #define DIAG_H
 
-/* Include files */
+/* Include Files */
 #include "rtwtypes.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -32,4 +29,8 @@ void diag(const double v[19], double d[361]);
 #endif
 
 #endif
-/* End of code generation (diag.h) */
+/*
+ * File trailer for diag.h
+ *
+ * [EOF]
+ */

@@ -1,26 +1,28 @@
 /*
- * Trial License - for use to evaluate programs for possible purchase as
- * an end-user only.
+ * File: mldivide.c
  *
- * mldivide.c
- *
- * Code generation for function 'mldivide'
- *
+ * MATLAB Coder version            : 25.2
+ * C/C++ source code generated on  : 01-Dec-2026 15:47:55
  */
 
-/* Include files */
+/* Include Files */
 #include "mldivide.h"
 #include "xgetrf.h"
 #include <math.h>
 #include <string.h>
 
 /* Function Definitions */
+/*
+ * Arguments    : const double A[49]
+ *                double B[7]
+ * Return Type  : void
+ */
 void b_mldivide(const double A[49], double B[7])
 {
   double b_A[49];
   double temp;
   int ipiv[7];
-  int b_i;
+  int c_i;
   int i;
   int kAcol;
   memcpy(&b_A[0], &A[0], 49U * sizeof(double));
@@ -36,8 +38,10 @@ void b_mldivide(const double A[49], double B[7])
   for (i = 0; i < 7; i++) {
     kAcol = 7 * i;
     if (B[i] != 0.0) {
-      for (b_i = i + 2; b_i < 8; b_i++) {
-        B[b_i - 1] -= B[i] * b_A[(b_i + kAcol) - 1];
+      int b_i;
+      b_i = i + 2;
+      for (c_i = b_i; c_i < 8; c_i++) {
+        B[c_i - 1] -= B[i] * b_A[(c_i + kAcol) - 1];
       }
     }
   }
@@ -47,19 +51,24 @@ void b_mldivide(const double A[49], double B[7])
     if (temp != 0.0) {
       temp /= b_A[i + kAcol];
       B[i] = temp;
-      for (b_i = 0; b_i < i; b_i++) {
-        B[b_i] -= B[i] * b_A[b_i + kAcol];
+      for (c_i = 0; c_i < i; c_i++) {
+        B[c_i] -= B[i] * b_A[c_i + kAcol];
       }
     }
   }
 }
 
+/*
+ * Arguments    : const double A[36]
+ *                double B[6]
+ * Return Type  : void
+ */
 void c_mldivide(const double A[36], double B[6])
 {
   double b_A[36];
   double temp;
   int ipiv[6];
-  int b_i;
+  int c_i;
   int i;
   int kAcol;
   memcpy(&b_A[0], &A[0], 36U * sizeof(double));
@@ -75,8 +84,10 @@ void c_mldivide(const double A[36], double B[6])
   for (i = 0; i < 6; i++) {
     kAcol = 6 * i;
     if (B[i] != 0.0) {
-      for (b_i = i + 2; b_i < 7; b_i++) {
-        B[b_i - 1] -= B[i] * b_A[(b_i + kAcol) - 1];
+      int b_i;
+      b_i = i + 2;
+      for (c_i = b_i; c_i < 7; c_i++) {
+        B[c_i - 1] -= B[i] * b_A[(c_i + kAcol) - 1];
       }
     }
   }
@@ -86,13 +97,19 @@ void c_mldivide(const double A[36], double B[6])
     if (temp != 0.0) {
       temp /= b_A[i + kAcol];
       B[i] = temp;
-      for (b_i = 0; b_i < i; b_i++) {
-        B[b_i] -= B[i] * b_A[b_i + kAcol];
+      for (c_i = 0; c_i < i; c_i++) {
+        B[c_i] -= B[i] * b_A[c_i + kAcol];
       }
     }
   }
 }
 
+/*
+ * Arguments    : const double A[9]
+ *                const double B[3]
+ *                double Y[3]
+ * Return Type  : void
+ */
 void mldivide(const double A[9], const double B[3], double Y[3])
 {
   double b_A[9];
@@ -141,4 +158,8 @@ void mldivide(const double A[9], const double B[3], double Y[3])
   Y[0] /= b_A[r1];
 }
 
-/* End of code generation (mldivide.c) */
+/*
+ * File trailer for mldivide.c
+ *
+ * [EOF]
+ */

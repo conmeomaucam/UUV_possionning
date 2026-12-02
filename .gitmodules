@@ -1,0 +1,4 @@
+[submodule "AUV_simulation/MSS"]
+	path = AUV_simulation/MSS
+	url = ../UUV_possionning.git
+	branch = dependencies/mss

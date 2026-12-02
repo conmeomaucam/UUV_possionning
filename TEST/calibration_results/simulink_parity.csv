@@ -1,0 +1,8 @@
+Scenario,MaxCalibrationDifference,SameFlags,SameVerdict
+nominal,1.68087765928249e-13,1,1
+reversed,5.20694598549198e-13,1,1
+zero,1.4477308241112e-13,1,1
+straight,1.51834100847736e-12,1,1
+locked,0,1,1
+bias,7.55617790559882e-13,1,1
+depth,2.54463117244086e-13,1,1

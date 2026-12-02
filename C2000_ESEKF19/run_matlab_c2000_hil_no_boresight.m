@@ -173,7 +173,7 @@ Cbs_true       = rodrigues_so3_local(-true_boresight);
 cfg = zeros(23, 1);
 cfg(1)     = h;
 cfg(2)     = gravity;
-cfg(3:5)   = [0; 0; 7.292115e-5];
+cfg(3:5)   = 7.292115e-5 * [cos(lat_rad); 0; -sin(lat_rad)];
 cfg(6)     = 6378137.0;
 cfg(7)     = 6356752.3;
 cfg(8)     = tan(lat_rad);
@@ -431,14 +431,18 @@ for i = 1:nTimeSteps
     g0    = gravity_fossen(lat_rad, p_ned(3), false);
     g_b   = Cbn' * [0; 0; g0];
     a_b   = xdot_true(1:3) + cross(omega_b, v_body);
-    f_b_true = a_b - g_b;
+    w_en_ned = [v_ned(2)/(cfg(6) + cfg(9)); ...
+        -v_ned(1)/(cfg(7) + cfg(9)); ...
+        -v_ned(2)*cfg(8)/(cfg(6) + cfg(9))];
+    f_b_true = a_b - g_b + Cbn' * cross(2 * cfg(3:5) + w_en_ned, v_ned);
 
     % IMU 100 Hz
     ba_inrun = pa_imu * ba_inrun + ins_spec.acc.bias_instab * sqrt(max(1 - pa_imu^2, 0)) * randn(3, 1);
     bg_inrun = pg_imu * bg_inrun + ins_spec.gyro.bias_instab * sqrt(max(1 - pg_imu^2, 0)) * randn(3, 1);
 
     accel_meas = f_b_true + (ba_turn_on + ba_inrun) + (ins_spec.acc.vrw / sqrt(h)) * randn(3, 1);
-    gyro_meas  = omega_b  + (bg_turn_on + bg_inrun) + (ins_spec.gyro.arw / sqrt(h)) * randn(3, 1);
+    gyro_meas = omega_b + Cbn' * (cfg(3:5) + w_en_ned) + ...
+        (bg_turn_on + bg_inrun) + (ins_spec.gyro.arw / sqrt(h)) * randn(3, 1);
 
     % Cảm biến 5 Hz (cập nhật mỗi 20 bước 100 Hz)
     flags = [0; 0; 0; 0];
@@ -523,18 +527,9 @@ for i = 1:nTimeSteps
             pos_noise = [ins_spec.gnss.pos_h * randn; ins_spec.gnss.pos_h * randn; ins_spec.gnss.pos_v * randn];
             vel_noise = ins_spec.gnss.vel * randn(3, 1);
             
-            % Chuẩn Datasheet VN-210-S (Single-Antenna Tactical GNSS/INS):
-            % Dynamic Heading được tính khi tàu chuyển động (v_horiz >= 1.0 m/s) với độ chính xác 0.075 deg RMS
-            v_horiz = norm(v_ned(1:2));
-            if v_horiz >= 1.0
-                yaw_noise = ins_spec.gnss.heading * randn; % 0.075 deg RMS
-                yaw_gnss  = ssa(psi + yaw_noise);
-                gnss_buff = [p_ned + pos_noise; v_ned + vel_noise; yaw_gnss];
-                flags(4)  = 0; % Đã có Dynamic Heading 0.075° từ GNSS -> tắt từ kế để tránh méo từ vỏ tàu
-            else
-                gnss_buff = [p_ned + pos_noise; v_ned + vel_noise; -999.0];
-                flags(4)  = 1;
-            end
+            % Single-antenna GNSS provides position and velocity only.
+            gnss_buff = [p_ned + pos_noise; v_ned + vel_noise; -999.0];
+            flags(4) = 1;
             flags(1)  = 1;
         else
             gnss_buff = [0; 0; 0; 0; 0; 0; -999.0];

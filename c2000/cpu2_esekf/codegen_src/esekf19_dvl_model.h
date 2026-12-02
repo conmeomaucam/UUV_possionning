@@ -1,17 +1,14 @@
 /*
- * Trial License - for use to evaluate programs for possible purchase as
- * an end-user only.
+ * File: esekf19_dvl_model.h
  *
- * esekf19_dvl_model.h
- *
- * Code generation for function 'esekf19_dvl_model'
- *
+ * MATLAB Coder version            : 25.2
+ * C/C++ source code generated on  : 01-Dec-2026 15:47:55
  */
 
 #ifndef ESEKF19_DVL_MODEL_H
 #define ESEKF19_DVL_MODEL_H
 
-/* Include files */
+/* Include Files */
 #include "rtwtypes.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -31,4 +28,8 @@ void esekf19_dvl_model(const double state[20], const double gyro_meas[3],
 #endif
 
 #endif
-/* End of code generation (esekf19_dvl_model.h) */
+/*
+ * File trailer for esekf19_dvl_model.h
+ *
+ * [EOF]
+ */

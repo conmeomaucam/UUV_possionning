@@ -348,19 +348,11 @@ pos_noise = [spec.gnss.pos_h * randn(stream, 1); ...
 vel_noise = spec.gnss.vel * randn(stream, 3, 1);
 
 % 2. Góc hướng Yaw
-% Theo Datasheet VN-210-S (Single-Antenna Tactical GNSS/INS):
-% - Khi đứng yên hoặc chạy chậm (v_horiz < 1.0 m/s): Đơn ăng-ten không tính được hướng động -> yaw_meas = NaN
-% - Khi chuyển động có vận tốc (v_horiz >= 1.0 m/s): Dynamic Heading đạt chuẩn Datasheet 0.075 deg RMS (~1.3 mrad)
-v_horiz = norm(vel_ned(1:2));
-if isfield(spec.gnss, 'single_antenna_mode') && spec.gnss.single_antenna_mode
-    if v_horiz >= 1.0
-        yaw_meas = yaw + spec.gnss.heading * randn(stream, 1);
-        yaw_meas = atan2(sin(yaw_meas), cos(yaw_meas)); % Cuộn tròn [-pi, pi]
-        has_valid_yaw = true;
-    else
-        yaw_meas = NaN;
-        has_valid_yaw = false;
-    end
+% Single-antenna GNSS supplies position and velocity. The VN dynamic
+% heading specification describes its fused INS output.
+if (isfield(spec.gnss, 'single_antenna_mode') && spec.gnss.single_antenna_mode) || ~isfinite(yaw)
+    yaw_meas = NaN;
+    has_valid_yaw = false;
 else
     % Cấu hình 2 ăng-ten (Dual-Antenna): Đo hướng cả tĩnh lẫn động
     yaw_meas = yaw + spec.gnss.heading * randn(stream, 1);

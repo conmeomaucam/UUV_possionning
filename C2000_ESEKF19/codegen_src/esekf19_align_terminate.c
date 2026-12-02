@@ -1,19 +1,24 @@
 /*
- * Trial License - for use to evaluate programs for possible purchase as
- * an end-user only.
+ * File: esekf19_align_terminate.c
  *
- * esekf19_align_terminate.c
- *
- * Code generation for function 'esekf19_align_terminate'
- *
+ * MATLAB Coder version            : 25.2
+ * C/C++ source code generated on  : 01-Dec-2026 15:47:55
  */
 
-/* Include files */
+/* Include Files */
 #include "esekf19_align_terminate.h"
 
 /* Function Definitions */
+/*
+ * Arguments    : void
+ * Return Type  : void
+ */
 void esekf19_align_terminate(void)
 {
 }
 
-/* End of code generation (esekf19_align_terminate.c) */
+/*
+ * File trailer for esekf19_align_terminate.c
+ *
+ * [EOF]
+ */

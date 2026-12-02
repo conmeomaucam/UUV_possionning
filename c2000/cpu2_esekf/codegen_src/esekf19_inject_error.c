@@ -1,51 +1,78 @@
 /*
- * Trial License - for use to evaluate programs for possible purchase as
- * an end-user only.
+ * File: esekf19_inject_error.c
  *
- * esekf19_inject_error.c
- *
- * Code generation for function 'esekf19_inject_error'
- * Optimized sparse 3x3 Lie-group covariance reset for TI C2000 DSP (FPU32/TMU0)
+ * MATLAB Coder version            : 25.2
+ * C/C++ source code generated on  : 01-Dec-2026 15:47:55
  */
 
-/* Include files */
+/* Include Files */
 #include "esekf19_inject_error.h"
-#include "esekf19_align_data.h"
 #include "eye.h"
 #include "norm.h"
 #include <math.h>
 #include <string.h>
 
 /* Function Definitions */
+/*
+ * ESEKF19_INJECT_ERROR Bơm vector sai số ước lượng vào trạng thái danh định và
+ * đặt lại covariance. Hàm phụ trợ dùng chung cho cả bộ lọc production
+ * (esekf19_step) và các script kiểm thử.
+ *
+ *    Đầu vào:
+ *        delta_state - Vector sai số ước lượng Kalman 19 chiều (19x1)
+ *        covariance  - Ma trận hiệp phương sai sai số P (19x19)
+ *        position    - Vị trí danh định NED (3x1)
+ *        velocity    - Vận tốc danh định NED (3x1)
+ *        quaternion  - Quaternion tư thế danh định [w; x; y; z] (4x1)
+ *        accel_bias  - Bias gia tốc kế (3x1)
+ *        gyro_bias   - Bias con quay (3x1)
+ *        scale       - Hệ số tỉ lệ DVL s (1x1)
+ *        boresight   - 3 góc lệch Boresight DVL (3x1)
+ *
+ *    Đầu ra:
+ *        Các biến trạng thái và covariance sau khi đã được cập nhật, cùng ma
+ * trận reset G (19x19).
+ *
+ * Arguments    : const double delta_state[19]
+ *                double covariance[361]
+ *                double position[3]
+ *                double velocity[3]
+ *                double quaternion[4]
+ *                double accel_bias[3]
+ *                double gyro_bias[3]
+ *                double *scale
+ *                double boresight[3]
+ * Return Type  : void
+ */
 void esekf19_inject_error(const double delta_state[19], double covariance[361],
                           double position[3], double velocity[3],
                           double quaternion[4], double accel_bias[3],
                           double gyro_bias[3], double *scale,
                           double boresight[3])
 {
-  double G_att[9];
+  double dv[361];
+  double b_G_th[57];
   double G_bs[9];
+  double G_th[9];
   double K[9];
-  double b[9];
   double b_K[9];
-  double c_K[9];
   double delta_quaternion[4];
-  double tmp3[3];
+  double phi[3];
+  double a;
   double b_delta_quaternion_tmp;
   double b_quaternion;
+  double b_theta;
   double c_delta_quaternion_tmp;
-  double c_quaternion;
-  double d_quaternion;
   double delta_quaternion_tmp;
   double theta;
-  int K_tmp;
-  int b_K_tmp;
+  int G_bs_tmp;
+  int b_G_bs_tmp;
   int i;
   int i1;
-  int r;
-  int c;
-
-  /* 1. Cộng bù vị trí, vận tốc và tạo quaternion vi phân */
+  int i2;
+  /*  1. Ép cột tuyệt đối cho delta_state (19x1) để tránh MATLAB Coder suy diễn
+   * nhầm kích thước */
+  /*  2. Nhân quaternion danh định với quaternion vi phân delta_theta */
   delta_quaternion[0] = 1.0;
   position[0] += delta_state[0];
   velocity[0] += delta_state[3];
@@ -64,12 +91,9 @@ void esekf19_inject_error(const double delta_state[19], double covariance[361],
   delta_quaternion[1] = delta_quaternion_tmp / theta;
   delta_quaternion[2] = b_delta_quaternion_tmp / theta;
   delta_quaternion[3] = c_delta_quaternion_tmp / theta;
-
-  /* 2. Nhân quaternion danh định với quaternion vi phân delta_theta */
   theta = quaternion[0];
-  b_quaternion = quaternion[1];
-  c_quaternion = quaternion[1];
-  d_quaternion = quaternion[2];
+  b_theta = quaternion[1];
+  b_quaternion = quaternion[2];
   quaternion[0] = ((quaternion[0] * delta_quaternion[0] -
                     quaternion[1] * delta_quaternion[1]) -
                    quaternion[2] * delta_quaternion[2]) -
@@ -79,85 +103,86 @@ void esekf19_inject_error(const double delta_state[19], double covariance[361],
        quaternion[2] * delta_quaternion[3]) -
       delta_quaternion[2] * quaternion[3];
   quaternion[2] =
-      ((theta * delta_quaternion[2] - b_quaternion * delta_quaternion[3]) +
+      ((theta * delta_quaternion[2] - b_theta * delta_quaternion[3]) +
        delta_quaternion[0] * quaternion[2]) +
       delta_quaternion[1] * quaternion[3];
   quaternion[3] =
-      ((theta * delta_quaternion[3] + c_quaternion * delta_quaternion[2]) -
-       delta_quaternion[1] * d_quaternion) +
+      ((theta * delta_quaternion[3] + b_theta * delta_quaternion[2]) -
+       delta_quaternion[1] * b_quaternion) +
       delta_quaternion[0] * quaternion[3];
-  theta = b_norm(quaternion);
-  quaternion[0] /= theta;
-  quaternion[1] /= theta;
-  quaternion[2] /= theta;
-  quaternion[3] /= theta;
-
-  /* 3. Cộng bù bias cảm biến và scale factor */
+  b_theta = b_norm(quaternion);
+  quaternion[0] /= b_theta;
+  quaternion[1] /= b_theta;
+  quaternion[2] /= b_theta;
+  quaternion[3] /= b_theta;
+  /*  3. Cộng bù bias cảm biến và scale factor */
   *scale += delta_state[15];
+  /*  4. Cập nhật Boresight chuẩn trên nhóm Lie SO(3): Cbs_new = Cbs_old *
+   * exp(-[delta_bs]x) */
   accel_bias[0] += delta_state[9];
   gyro_bias[0] += delta_state[12];
-  boresight[0] = -boresight[0];
+  phi[0] = -boresight[0];
   accel_bias[1] += delta_state[10];
   gyro_bias[1] += delta_state[13];
-  boresight[1] = -boresight[1];
+  phi[1] = -boresight[1];
   accel_bias[2] += delta_state[11];
   gyro_bias[2] += delta_state[14];
-  boresight[2] = -boresight[2];
-
-  /* 4. Cập nhật Boresight chuẩn trên nhóm Lie SO(3): Cbs_new = Cbs_old * exp(-[delta_bs]x) */
-  theta = c_norm(boresight);
+  phi[2] = -boresight[2];
+  /*  Các hàm phụ trợ cục bộ */
+  theta = c_norm(phi);
   K[0] = 0.0;
-  K[3] = -boresight[2];
-  K[6] = boresight[1];
-  K[1] = boresight[2];
+  K[3] = -phi[2];
+  K[6] = phi[1];
+  K[1] = phi[2];
   K[4] = 0.0;
-  K[7] = -boresight[0];
-  K[2] = -boresight[1];
-  K[5] = boresight[0];
+  K[7] = -phi[0];
+  K[2] = -phi[1];
+  K[5] = phi[0];
   K[8] = 0.0;
   if (theta > 1.0E-8) {
-    d_quaternion = sin(theta) / theta;
+    a = sin(theta) / theta;
     theta = (1.0 - cos(theta)) / (theta * theta);
-    eye(b);
-    memset(&b_K[0], 0, 9U * sizeof(double));
+    eye(G_th);
+    memset(&G_bs[0], 0, 9U * sizeof(double));
     for (i = 0; i < 3; i++) {
-      b_quaternion = b_K[3 * i];
-      K_tmp = 3 * i + 1;
-      b_K_tmp = 3 * i + 2;
-      for (i1 = 0; i1 < 3; i1++) {
-        c_quaternion = K[i1 + 3 * i];
-        b_quaternion += K[3 * i1] * c_quaternion;
-        b_K[K_tmp] += K[3 * i1 + 1] * c_quaternion;
-        b_K[b_K_tmp] += K[3 * i1 + 2] * c_quaternion;
-      }
-      b_K[3 * i] = b_quaternion;
-    }
-    for (i = 0; i < 9; i++) {
-      b_K[i] = (b[i] + d_quaternion * K[i]) + theta * b_K[i];
-    }
-  } else {
-    eye(b);
-    memset(&b_K[0], 0, 9U * sizeof(double));
-    for (i = 0; i < 3; i++) {
-      theta = b_K[3 * i];
-      K_tmp = 3 * i + 1;
-      b_K_tmp = 3 * i + 2;
+      b_theta = G_bs[3 * i];
+      G_bs_tmp = 3 * i + 1;
+      b_G_bs_tmp = 3 * i + 2;
       for (i1 = 0; i1 < 3; i1++) {
         b_quaternion = K[i1 + 3 * i];
-        theta += K[3 * i1] * b_quaternion;
-        b_K[K_tmp] += K[3 * i1 + 1] * b_quaternion;
-        b_K[b_K_tmp] += K[3 * i1 + 2] * b_quaternion;
+        b_theta += K[3 * i1] * b_quaternion;
+        G_bs[G_bs_tmp] += K[3 * i1 + 1] * b_quaternion;
+        G_bs[b_G_bs_tmp] += K[3 * i1 + 2] * b_quaternion;
       }
-      b_K[3 * i] = theta;
+      G_bs[3 * i] = b_theta;
     }
     for (i = 0; i < 9; i++) {
-      b_K[i] = (b[i] + K[i]) + 0.5 * b_K[i];
+      G_bs[i] = (G_th[i] + a * K[i]) + theta * G_bs[i];
+    }
+  } else {
+    eye(G_th);
+    memset(&G_bs[0], 0, 9U * sizeof(double));
+    for (i = 0; i < 3; i++) {
+      theta = G_bs[3 * i];
+      G_bs_tmp = 3 * i + 1;
+      b_G_bs_tmp = 3 * i + 2;
+      for (i1 = 0; i1 < 3; i1++) {
+        b_theta = K[i1 + 3 * i];
+        theta += K[3 * i1] * b_theta;
+        G_bs[G_bs_tmp] += K[3 * i1 + 1] * b_theta;
+        G_bs[b_G_bs_tmp] += K[3 * i1 + 2] * b_theta;
+      }
+      G_bs[3 * i] = theta;
+    }
+    for (i = 0; i < 9; i++) {
+      G_bs[i] = (G_th[i] + K[i]) + 0.5 * G_bs[i];
     }
   }
-  boresight[0] = -delta_state[16];
-  boresight[1] = -delta_state[17];
-  boresight[2] = -delta_state[18];
-  theta = c_norm(boresight);
+  phi[0] = -delta_state[16];
+  phi[1] = -delta_state[17];
+  phi[2] = -delta_state[18];
+  /*  Các hàm phụ trợ cục bộ */
+  b_theta = c_norm(phi);
   K[0] = 0.0;
   K[3] = delta_state[18];
   K[6] = -delta_state[17];
@@ -167,143 +192,164 @@ void esekf19_inject_error(const double delta_state[19], double covariance[361],
   K[2] = delta_state[17];
   K[5] = -delta_state[16];
   K[8] = 0.0;
-  if (theta > 1.0E-8) {
-    d_quaternion = sin(theta) / theta;
-    theta = (1.0 - cos(theta)) / (theta * theta);
-    eye(b);
-    memset(&c_K[0], 0, 9U * sizeof(double));
+  if (b_theta > 1.0E-8) {
+    a = sin(b_theta) / b_theta;
+    theta = (1.0 - cos(b_theta)) / (b_theta * b_theta);
+    eye(G_th);
+    memset(&b_K[0], 0, 9U * sizeof(double));
     for (i = 0; i < 3; i++) {
-      b_quaternion = c_K[3 * i];
-      K_tmp = 3 * i + 1;
-      b_K_tmp = 3 * i + 2;
-      for (i1 = 0; i1 < 3; i1++) {
-        c_quaternion = K[i1 + 3 * i];
-        b_quaternion += K[3 * i1] * c_quaternion;
-        c_K[K_tmp] += K[3 * i1 + 1] * c_quaternion;
-        c_K[b_K_tmp] += K[3 * i1 + 2] * c_quaternion;
-      }
-      c_K[3 * i] = b_quaternion;
-    }
-    for (i = 0; i < 9; i++) {
-      b[i] = (b[i] + d_quaternion * K[i]) + theta * c_K[i];
-    }
-  } else {
-    eye(b);
-    memset(&c_K[0], 0, 9U * sizeof(double));
-    for (i = 0; i < 3; i++) {
-      theta = c_K[3 * i];
-      K_tmp = 3 * i + 1;
-      b_K_tmp = 3 * i + 2;
+      b_theta = b_K[3 * i];
+      G_bs_tmp = 3 * i + 1;
+      b_G_bs_tmp = 3 * i + 2;
       for (i1 = 0; i1 < 3; i1++) {
         b_quaternion = K[i1 + 3 * i];
-        theta += K[3 * i1] * b_quaternion;
-        c_K[K_tmp] += K[3 * i1 + 1] * b_quaternion;
-        c_K[b_K_tmp] += K[3 * i1 + 2] * b_quaternion;
+        b_theta += K[3 * i1] * b_quaternion;
+        b_K[G_bs_tmp] += K[3 * i1 + 1] * b_quaternion;
+        b_K[b_G_bs_tmp] += K[3 * i1 + 2] * b_quaternion;
       }
-      c_K[3 * i] = theta;
+      b_K[3 * i] = b_theta;
     }
     for (i = 0; i < 9; i++) {
-      b[i] = (b[i] + K[i]) + 0.5 * c_K[i];
+      G_th[i] = (G_th[i] + a * K[i]) + theta * b_K[i];
+    }
+  } else {
+    eye(G_th);
+    memset(&b_K[0], 0, 9U * sizeof(double));
+    for (i = 0; i < 3; i++) {
+      theta = b_K[3 * i];
+      G_bs_tmp = 3 * i + 1;
+      b_G_bs_tmp = 3 * i + 2;
+      for (i1 = 0; i1 < 3; i1++) {
+        b_theta = K[i1 + 3 * i];
+        theta += K[3 * i1] * b_theta;
+        b_K[G_bs_tmp] += K[3 * i1 + 1] * b_theta;
+        b_K[b_G_bs_tmp] += K[3 * i1 + 2] * b_theta;
+      }
+      b_K[3 * i] = theta;
+    }
+    for (i = 0; i < 9; i++) {
+      G_th[i] = (G_th[i] + K[i]) + 0.5 * b_K[i];
     }
   }
   memset(&K[0], 0, 9U * sizeof(double));
   for (i = 0; i < 3; i++) {
     theta = K[3 * i];
-    K_tmp = 3 * i + 1;
-    b_K_tmp = 3 * i + 2;
+    G_bs_tmp = 3 * i + 1;
+    b_G_bs_tmp = 3 * i + 2;
     for (i1 = 0; i1 < 3; i1++) {
-      b_quaternion = b[i1 + 3 * i];
-      theta += b_K[3 * i1] * b_quaternion;
-      K[K_tmp] += b_K[3 * i1 + 1] * b_quaternion;
-      K[b_K_tmp] += b_K[3 * i1 + 2] * b_quaternion;
+      b_theta = G_th[i1 + 3 * i];
+      theta += G_bs[3 * i1] * b_theta;
+      K[G_bs_tmp] += G_bs[3 * i1 + 1] * b_theta;
+      K[b_G_bs_tmp] += G_bs[3 * i1 + 2] * b_theta;
     }
     K[3 * i] = theta;
   }
   theta = acos(fmax(fmin(0.5 * (((K[0] + K[4]) + K[8]) - 1.0), 1.0), -1.0));
   if (theta > 1.0E-8) {
-    theta /= 2.0 * sin(theta);
-    boresight[0] = theta * (K[5] - K[7]);
-    boresight[1] = theta * (K[6] - K[2]);
-    boresight[2] = theta * (K[1] - K[3]);
+    b_theta = theta / (2.0 * sin(theta));
+    boresight[0] = b_theta * (K[5] - K[7]);
+    boresight[1] = b_theta * (K[6] - K[2]);
+    boresight[2] = b_theta * (K[1] - K[3]);
   } else {
     boresight[0] = 0.5 * (K[5] - K[7]);
     boresight[1] = 0.5 * (K[6] - K[2]);
     boresight[2] = 0.5 * (K[1] - K[3]);
   }
+  /*  5. Ma trận Jacobian đặt lại hiệp phương sai sai số G (19x19) */
+  /*  Tối ưu hóa nhân khối thưa 3x3 cho DSP C2000 (G = I_19 ngoại trừ khối 7:9
+   * và 17:19): */
+  /*  Bảo toàn kết quả toán học 100% của G * covariance * G' nhưng giảm 95% phép
+   * nhân với số 0 */
+  eye(K);
   boresight[0] = -boresight[0];
+  G_th[0] = K[0];
+  G_th[1] = K[1] - c_delta_quaternion_tmp;
+  G_th[2] = K[2] - 0.5 * -delta_state[7];
   boresight[1] = -boresight[1];
+  G_th[3] = K[3] - 0.5 * -delta_state[8];
+  G_th[4] = K[4];
+  G_th[5] = K[5] - delta_quaternion_tmp;
   boresight[2] = -boresight[2];
-
-  /* 5. Đặt lại hiệp phương sai P = G * P * G' theo khối thưa 3x3 (tương đương 100% đại số, nhanh gấp 20 lần) */
-  G_att[0] = 1.0;
-  G_att[1] = -c_delta_quaternion_tmp;
-  G_att[2] = b_delta_quaternion_tmp;
-  G_att[3] = c_delta_quaternion_tmp;
-  G_att[4] = 1.0;
-  G_att[5] = -delta_quaternion_tmp;
-  G_att[6] = -b_delta_quaternion_tmp;
-  G_att[7] = delta_quaternion_tmp;
-  G_att[8] = 1.0;
-
-  G_bs[0] = 1.0;
-  G_bs[1] = 0.5 * delta_state[18];
-  G_bs[2] = -0.5 * delta_state[17];
-  G_bs[3] = -0.5 * delta_state[18];
-  G_bs[4] = 1.0;
-  G_bs[5] = 0.5 * delta_state[16];
-  G_bs[6] = 0.5 * delta_state[17];
-  G_bs[7] = -0.5 * delta_state[16];
-  G_bs[8] = 1.0;
-
-  /* Nhân trái P = G * P trên 2 dải hàng 6..8 và 16..18 */
-  for (c = 0; c < 19; c++) {
-    int col_off = 19 * c;
-    for (r = 0; r < 3; r++) {
-      tmp3[r] = G_att[r] * covariance[6 + col_off] +
-                G_att[r + 3] * covariance[7 + col_off] +
-                G_att[r + 6] * covariance[8 + col_off];
-    }
-    covariance[6 + col_off] = tmp3[0];
-    covariance[7 + col_off] = tmp3[1];
-    covariance[8 + col_off] = tmp3[2];
-
-    for (r = 0; r < 3; r++) {
-      tmp3[r] = G_bs[r] * covariance[16 + col_off] +
-                G_bs[r + 3] * covariance[17 + col_off] +
-                G_bs[r + 6] * covariance[18 + col_off];
-    }
-    covariance[16 + col_off] = tmp3[0];
-    covariance[17 + col_off] = tmp3[1];
-    covariance[18 + col_off] = tmp3[2];
-  }
-
-  /* Nhân phải P = P * G' trên 2 dải cột 6..8 và 16..18 */
-  for (r = 0; r < 19; r++) {
-    double p6 = covariance[r + 19 * 6];
-    double p7 = covariance[r + 19 * 7];
-    double p8 = covariance[r + 19 * 8];
-    for (c = 0; c < 3; c++) {
-      covariance[r + 19 * (6 + c)] = p6 * G_att[c] + p7 * G_att[c + 3] + p8 * G_att[c + 6];
-    }
-
-    p6 = covariance[r + 19 * 16];
-    p7 = covariance[r + 19 * 17];
-    p8 = covariance[r + 19 * 18];
-    for (c = 0; c < 3; c++) {
-      covariance[r + 19 * (16 + c)] = p6 * G_bs[c] + p7 * G_bs[c + 3] + p8 * G_bs[c + 6];
-    }
-  }
-
-  /* Giữ tính đối xứng tại chỗ */
+  G_th[6] = K[6] - b_delta_quaternion_tmp;
+  G_th[7] = K[7] - 0.5 * -delta_state[6];
+  G_th[8] = K[8];
+  /*  Đặt lại tư thế UUV */
+  G_bs[0] = K[0];
+  G_bs[1] = 0.5 * delta_state[18] + K[1];
+  G_bs[2] = 0.5 * -delta_state[17] + K[2];
+  G_bs[3] = K[3] + 0.5 * -delta_state[18];
+  G_bs[4] = K[4];
+  G_bs[5] = 0.5 * delta_state[16] + K[5];
+  G_bs[6] = K[6] + 0.5 * delta_state[17];
+  G_bs[7] = 0.5 * -delta_state[16] + K[7];
+  G_bs[8] = K[8];
+  /*  Đặt lại Boresight DVL (DẤU CỘNG) */
+  memset(&b_G_th[0], 0, 57U * sizeof(double));
   for (i = 0; i < 19; i++) {
-    for (i1 = i + 1; i1 < 19; i1++) {
-      K_tmp = i1 + 19 * i;
-      b_K_tmp = i + 19 * i1;
-      theta = 0.5 * (covariance[K_tmp] + covariance[b_K_tmp]);
-      covariance[K_tmp] = theta;
-      covariance[b_K_tmp] = theta;
+    theta = b_G_th[3 * i];
+    G_bs_tmp = 3 * i + 1;
+    b_G_bs_tmp = 3 * i + 2;
+    for (i1 = 0; i1 < 3; i1++) {
+      b_theta = covariance[(i1 + 19 * i) + 6];
+      theta += G_th[3 * i1] * b_theta;
+      b_G_th[G_bs_tmp] += G_th[3 * i1 + 1] * b_theta;
+      b_G_th[b_G_bs_tmp] += G_th[3 * i1 + 2] * b_theta;
+    }
+    b_G_th[3 * i] = theta;
+    covariance[19 * i + 6] = theta;
+    covariance[19 * i + 7] = b_G_th[3 * i + 1];
+    covariance[19 * i + 8] = b_G_th[3 * i + 2];
+  }
+  memset(&b_G_th[0], 0, 57U * sizeof(double));
+  for (i = 0; i < 19; i++) {
+    theta = b_G_th[3 * i];
+    G_bs_tmp = 3 * i + 1;
+    b_G_bs_tmp = 3 * i + 2;
+    for (i1 = 0; i1 < 3; i1++) {
+      b_theta = covariance[(i1 + 19 * i) + 16];
+      theta += G_bs[3 * i1] * b_theta;
+      b_G_th[G_bs_tmp] += G_bs[3 * i1 + 1] * b_theta;
+      b_G_th[b_G_bs_tmp] += G_bs[3 * i1 + 2] * b_theta;
+    }
+    b_G_th[3 * i] = theta;
+    covariance[19 * i + 16] = theta;
+    covariance[19 * i + 17] = b_G_th[3 * i + 1];
+    covariance[19 * i + 18] = b_G_th[3 * i + 2];
+  }
+  memset(&b_G_th[0], 0, 57U * sizeof(double));
+  for (i = 0; i < 3; i++) {
+    for (i1 = 0; i1 < 3; i1++) {
+      theta = G_th[i + 3 * i1];
+      for (i2 = 0; i2 < 19; i2++) {
+        G_bs_tmp = i2 + 19 * i;
+        b_G_th[G_bs_tmp] += covariance[i2 + 19 * (i1 + 6)] * theta;
+      }
     }
   }
+  memcpy(&covariance[114], &b_G_th[0], 57U * sizeof(double));
+  memset(&b_G_th[0], 0, 57U * sizeof(double));
+  for (i = 0; i < 3; i++) {
+    for (i1 = 0; i1 < 3; i1++) {
+      theta = G_bs[i + 3 * i1];
+      for (i2 = 0; i2 < 19; i2++) {
+        G_bs_tmp = i2 + 19 * i;
+        b_G_th[G_bs_tmp] += covariance[i2 + 19 * (i1 + 16)] * theta;
+      }
+    }
+  }
+  memcpy(&covariance[304], &b_G_th[0], 57U * sizeof(double));
+  for (i = 0; i < 19; i++) {
+    for (i1 = 0; i1 < 19; i1++) {
+      G_bs_tmp = i1 + 19 * i;
+      dv[G_bs_tmp] = 0.5 * (covariance[G_bs_tmp] + covariance[i + 19 * i1]);
+    }
+  }
+  memcpy(&covariance[0], &dv[0], 361U * sizeof(double));
+  /*  Giữ tính đối xứng */
 }
 
-/* End of code generation (esekf19_inject_error.c) */
+/*
+ * File trailer for esekf19_inject_error.c
+ *
+ * [EOF]
+ */
