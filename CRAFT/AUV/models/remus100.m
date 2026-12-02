@@ -84,9 +84,9 @@ end
 
 % Giới hạn cơ khí vật lý của cơ cấu chấp hành:
 % - Bánh lái đuôi và cánh lặn bẻ tối đa +-20 độ (+-0.349 rad)
-% - Chân vịt quay tối đa 1525 vòng/phút (RPM)
+% - Chân vịt quay tối đa 2800 vòng/phút (RPM, cho phép đạt tốc độ calib Boresight 5.0 m/s)
 delta_max = deg2rad(20); 
-n_max = 1525;            
+n_max = 2800;            
 
 delta_r = sat(ui(1), delta_max);    % Bánh lái hướng sau bão hòa (rad)
 delta_s = sat(ui(2), delta_max);    % Cánh lặn ngóc sau bão hòa (rad)

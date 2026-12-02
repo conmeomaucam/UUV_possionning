@@ -69,7 +69,14 @@ else
         - K_sigma * (sigma / phi_b) ) / K_nomoto;
 end
 
-% Propagation of persistent integral state: psi_int[k+1]
-psi_int = psi_int + h * e_psi;
+% Propagation of persistent integral state with anti-windup: psi_int[k+1]
+% Tránh tràn tích phân khi tàu đổi hướng lớn (Anti-windup conditional integration)
+if abs(e_psi) < deg2rad(30)
+    psi_int = psi_int + h * e_psi;
+else
+    psi_int = 0.90 * psi_int; % Xả tích phân khi đang bẻ cua lớn
+end
+psi_int_limit = deg2rad(15);
+psi_int = max(-psi_int_limit, min(psi_int_limit, psi_int));
 
 end

@@ -74,6 +74,7 @@ persistent k;         % active waypoint index
 persistent xk yk zk;  % active waypoint (xk,yk,zk) corresponding to integer k
 persistent alpha_hat; % parameter estimate
 persistent beta_hat;  % parameter estimate
+persistent d_min;     % Closest Point of Approach (CPA) tracker to prevent orbiting
 
 %% Initialization of (xk,yk,zk) and (xk_next,yk_next,zk_next), and integral state 
 if isempty(k)   
@@ -94,6 +95,7 @@ if isempty(k)
     
     alpha_hat = 0;        % initial states 
     beta_hat = 0;               
+    d_min = Inf;
 
     k = 1;                % set first waypoint as the active waypoint
     xk = wpt.pos.x(k); 
@@ -136,8 +138,21 @@ z_e = e(3);
 
 % If the next waypoint satisfy the switching criterion, k = k + 1
 d = sqrt( (xk_next-x)^2 + (yk_next-y)^2 + (zk_next-z)^2 );
-if (d < R_switch) && (k < n)
+if isempty(d_min) || isnan(d_min), d_min = Inf; end
+if d < d_min, d_min = d; end
+
+% Mặt phẳng chuyển tiếp (Switching plane): Chống kẹt khi tàu cua rộng hoặc trôi khỏi hình cầu R_switch
+v_leg = [xk_next - xk; yk_next - yk; zk_next - zk];
+v_to_craft = [x - xk_next; y - yk_next; z - zk_next];
+passed_plane = (dot(v_to_craft, v_leg) >= 0 && d < max(R_switch * 5.0, 60.0));
+
+% Cơ chế chống quay vòng lặp (Anti-orbiting / Passed CPA): 
+% Khi tàu đã tiệm cận gần nhất (d_min < 2*R_switch) và bắt đầu đi ra xa (d > d_min + 1.0m)
+passed_cpa = (d_min < max(R_switch * 2.0, 30.0)) && (d > d_min + 1.0);
+
+if ((d < R_switch) || passed_plane || passed_cpa) && (k < n)
     k = k + 1;
+    d_min = Inf;
     xk = xk_next;       % update active waypoint
     yk = yk_next; 
     zk = zk_next;     
